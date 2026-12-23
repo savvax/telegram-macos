@@ -146,7 +146,7 @@ extension ClientSample {
                            data: ChatListFilterData(isShared: false, hasSharedLinks: false, categories: categories, excludeMuted: false, excludeRead: !read, excludeArchived: true, includePeers: peers, excludePeers: [], color: nil))
         }
         let group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7))
-        let folders = [folder(2, "Work", include: [forum.id, group], pin: people[1].peer.id), folder(3, "💎 Friends", [MessageTextEntity(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: emoji))], categories: .contacts),
+        let folders: [ChatListFilter] = [.allChats, folder(2, "Work", include: [forum.id, group], pin: people[1].peer.id), folder(3, "💎 Friends", [MessageTextEntity(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: emoji))], categories: .contacts),
                        folder(4, "Unread", categories: .all, read: false)]
         let _ = engine.peers.updateChatListFiltersInteractively { $0.isEmpty ? folders : $0 }.start()
     }

@@ -20,7 +20,7 @@ final class LoomShareSession {
     ])
 
     private let engine: TelegramEngine, hooks: LoomAppDataAccountHooks
-    private weak var host: (any LoomShareHost)?
+    fileprivate weak var host: (any LoomShareHost)?
     private var filtersById: [Int32: ChatListFilter] = [0: .allChats]
     private var communityChildPeerIds: [PeerId: Set<PeerId>] = [:]
     private let actionDisposable = MetaDisposable()
@@ -283,7 +283,7 @@ final class LoomShareSession {
             |> mapToSignal { [weak self] list, visibility -> Signal<(EngineChatList, [PeerId: Any], Peer, LoomTelegramReadVisibility), NoError> in
                 guard let self else { return .complete() }
                 return self.loadPresencesAndSelf(list.items.map(\.renderedPeer.peerId)) |> map { (list, $0.0, $0.1, visibility) }
-            } |> deliverOnMainQueue
+            } |> take(1) |> deliverOnMainQueue
         return subscribeWithPremiumCheck(fullSignal, update: update) { session, values in
             guard let host = session.host else { return ([], [], false, true, { _ in [] }) }
             let (list, presences, selfPeer, visibility) = values
@@ -440,7 +440,8 @@ final class LoomShareSession {
 extension LoomAppDataAccountBackend {
     private func shareSession(_ call: LoomCall) -> LoomShareSession? {
         guard let host = hooks.hostObject("share.host", call) as? any LoomShareHost else { return nil }
-        return shareSessions.object(forKey: host) ?? { let s = LoomShareSession(engine: engine, hooks: hooks, host: host); shareSessions.setObject(s, forKey: host); return s }()
+        shareSessions = shareSessions.filter { $0.value.host != nil }
+        return shareSessions[ObjectIdentifier(host)] ?? { let s = LoomShareSession(engine: engine, hooks: hooks, host: host); shareSessions[ObjectIdentifier(host)] = s; return s }()
     }
     func startShare(_ requestRead: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
         shareSession(call)?.observe(requestRead, call, emit) ?? {}

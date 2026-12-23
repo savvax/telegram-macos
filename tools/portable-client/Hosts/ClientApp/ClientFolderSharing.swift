@@ -19,7 +19,7 @@ extension LoomFolderSharingEngine: ClientFolderRequests {
 final class ClientFolderSharing {
     private enum Content { case join(String, ChatFolderLinkContents), remove(ChatListFilter, [Peer], [PeerId]), links(ChatListFilter) }
 
-    private final class Backend: LoomAppDataBackend {
+    final class Backend: LoomAppDataBackend {
         let hub = LoomAppDataHub()
         private let backend: LoomAppDataAccountBackend
         private let avatars: ClientAvatars
@@ -28,7 +28,7 @@ final class ClientFolderSharing {
 
         func start(_ request: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void { {} }
 
-        func startScoped(_ request: LoomReadRequest, for call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void { backend.startFolderSharing(request.fields, call, emit) ?? {} }
+        func startScoped(_ request: LoomReadRequest, for call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void { backend.startFolderSharing(request.fields, call, emit) ?? backend.startShare(request, call) { emit(LoomAppDataUpdate($0)) } }
 
         func startScoped(_ request: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void { startScoped(request, for: call) { emit($0.value) } }
 
@@ -36,7 +36,10 @@ final class ClientFolderSharing {
 
         func setting(_ key: String) -> LoomAppSetting? { nil }
 
-        func perform(_ request: LoomActionRequest, _ call: LoomCall) { backend.performFolderSharing(request.fields, call) }
+        func perform(_ request: LoomActionRequest, _ call: LoomCall) {
+            backend.performFolderSharing(request.fields, call)
+            backend.performShare(request, call)
+        }
 
         func write(_ request: LoomWriteRequest, _ call: LoomCall) { backend.writeFolderSharing(request.fields, call) }
     }

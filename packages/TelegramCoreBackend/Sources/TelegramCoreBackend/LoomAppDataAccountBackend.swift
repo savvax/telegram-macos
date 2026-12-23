@@ -256,7 +256,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     private lazy var lockdownPrivacy = LoomAppDataLockdownPrivacy(engine: engine)
     let translateSessions = NSMapTable<AnyObject, LoomTranslateSession>.weakToStrongObjects()
     let locationSessions = NSMapTable<AnyObject, LoomLocationSession>.weakToStrongObjects()
-    let shareSessions = NSMapTable<AnyObject, LoomShareSession>.weakToStrongObjects()
+    var shareSessions: [ObjectIdentifier: LoomShareSession] = [:]
     private let networkUsageRevision = ValuePromise<Int>(0, ignoreRepeated: true), archivedRefresh = ValuePromise<Int>(0, ignoreRepeated: true)
     let dataStorageStore = LoomDataStorageState(), storageUsageStore = LoomStorageUsageStore(), audioPlaylistStore = LoomAudioPlaylistStore()
     var monetizationStores: [PeerId: LoomMonetizationStore] = [:]

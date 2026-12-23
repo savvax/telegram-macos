@@ -14,7 +14,6 @@ state menuAt = ["x": 0, "y": 0]
 state quote = nil
 state attached = []
 state attachedLast = ""
-state forwarding = ""
 state sharing = ""
 state searching = false
 state folders = false
@@ -39,7 +38,6 @@ func keyboardHeight() = min(keyboard.height, 197)
 func covered() = menu != nil || dialog != nil || modal != nil
 func chatStatus() = (chat.connection ?? "") == "" ? chat.status : lower(l10n("Chat.ConnectingStatus." + chat.connection))
 func forwards() = quote != nil && quote.forward == true
-func carried() = sharing != "" ? sharing : forwarding
 func files() = quote != nil && quote.edit == true ? [] : attached
 func canSend() = count(filter(files(), file => !file.ready)) == 0 && (trim(draft) != "" || count(files()) > 0 || forwards())
 
@@ -75,7 +73,7 @@ on escape() {
         emit("pageClosed")
     } else if quote != nil && chat != nil {
         emit("quoteClosed")
-    } else if carried() != "" {
+    } else if sharing != "" {
         emit("forwardClosed")
     } else if searching {
         leaveSearch()
@@ -166,8 +164,8 @@ ZStack(alignment: .topLeading) {
     } else if stage == "main" {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                if carried() != "" {
-                    QuoteLine(title: l10n(sharing != "" ? "Modal.Share" : "Message.Context.Forward"), text: carried(), icon: "theme:Icon_MessageActionPanelForward:accent") {
+                if sharing != "" {
+                    QuoteLine(title: l10n("Modal.Share"), text: sharing, icon: "theme:Icon_MessageActionPanelForward:accent") {
                         IconAction(image: "theme:Icon_ChatSearchCancel:grayIcon", size: 24).cornerRadius(12, curve: "circular").hoverColor("track").accessibility(l10n("Alert.Cancel"), role: "button").id("forward-close")
                             .onTap { emit("forwardClosed") }
                     }.id("forwarding")
@@ -356,9 +354,11 @@ ZStack(alignment: .topLeading) {
         ZStack {
             Rect().fill("#00000055").fillWidth().fillHeight().id("modal-outside").onTap { emit("modalClosed") }
             VStack(spacing: 0) {
-                TitleBar(title: modal.title) {
-                    IconAction(image: "icon.modalClose", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.Close"), role: "button").id("modal-close")
-                        .onTap { emit("modalClosed") }
+                if modal.bare != true {
+                    TitleBar(title: modal.title) {
+                        IconAction(image: "icon.modalClose", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.Close"), role: "button").id("modal-close")
+                            .onTap { emit("modalClosed") }
+                    }
                 }
                 if (modal.notice ?? "") != "" {
                     Label(text: modal.notice, tone: "destructive").textAlign(.center).padding(leading: 20, trailing: 20, bottom: 12).fillWidth().id("modal-notice")

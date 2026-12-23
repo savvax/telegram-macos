@@ -41,8 +41,8 @@ final class ClientPages {
     }
 
     private var stack: [Page] = []
-    private var modals: [(screen: Screen, title: String, button: String?, destructive: Bool, size: CGSize, done: (Value) -> Void, cancelled: () -> Void)] = []
-    private var modal: (screen: Screen, title: String, button: String?, destructive: Bool, size: CGSize, done: (Value) -> Void, cancelled: () -> Void)? { modals.last }
+    private var modals: [(screen: Screen, title: String, button: String?, destructive: Bool, size: CGSize, isBare: Bool, done: (Value) -> Void, cancelled: () -> Void)] = []
+    private var modal: (screen: Screen, title: String, button: String?, destructive: Bool, size: CGSize, isBare: Bool, done: (Value) -> Void, cancelled: () -> Void)? { modals.last }
     private var focus: [String] = []
 
     init(_ app: ClientApp, account: ClientAccount, labels: ClientLabels, avatars: ClientAvatars) {
@@ -218,6 +218,8 @@ final class ClientPages {
 
     func choose(_ items: [Value], _ done: @escaping (Value) -> Void) { app.choose(items, done) }
 
+    func toast(_ text: String) { app.toast(text) }
+
     func unavailable() { app.ask(ClientDialog(text: labels.text("UserInfo.Entries.Unavailable"), single: true)) { _ in } }
 
     private var title: String {
@@ -340,8 +342,8 @@ final class ClientPages {
         if let made = make(id, state) { show(made, button: sheet.button.isEmpty ? nil : sheet.button, destructive: sheet.destructive, focus: focus, size: size, done) }
     }
 
-    func show(_ made: Screen, title: String = "", button: String? = nil, destructive: Bool = false, focus: [String] = [], size: CGSize = CGSize(width: 440, height: 560), isAbove: Bool = false, cancelled: @escaping () -> Void = {}, _ done: @escaping (Value) -> Void = { _ in }) {
-        (modals, self.focus) = ((isAbove ? modals : []) + [(made, title, button, destructive, size, done, cancelled)], focus)
+    func show(_ made: Screen, title: String = "", button: String? = nil, destructive: Bool = false, focus: [String] = [], size: CGSize = CGSize(width: 440, height: 560), isAbove: Bool = false, isBare: Bool = false, cancelled: @escaping () -> Void = {}, _ done: @escaping (Value) -> Void = { _ in }) {
+        (modals, self.focus) = ((isAbove ? modals : []) + [(made, title, button, destructive, size, isBare, done, cancelled)], focus)
         made.settled = { [weak self, weak made] in
             guard let self, let made, self.modal?.screen === made else { return false }
             if self.focus.contains(where: { made.focus(on: $0) }) { self.focus = [] }
@@ -374,11 +376,11 @@ final class ClientPages {
     }
 
     private func showModal() {
-        guard let (made, title, key, destructive, size, _, _) = modal else { return }
+        guard let (made, title, key, destructive, size, isBare, _, _) = modal else { return }
         let button = made.value("primaryButton").fields ?? made.value("button").fields, heading = made.value("heading").fields?["text"]?.asString ?? ["heading", "modalTitle", "promptTitle", "title"].compactMap { made.value($0).asString }.first { !$0.isEmpty }.map { labels.text($0) }
         let canSave = made.value("canSave")
         let enabled = (button?["enabled"] ?? (canSave != .null ? canSave : made.value("valid"))) != false
         app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": button?["destructive"] ?? .bool(destructive),
-                            "loading": button?["loading"] ?? false, "enabled": .bool(enabled), "width": .int(Int(size.width)), "height": .int(Int(size.height))]])
+                            "loading": button?["loading"] ?? false, "enabled": .bool(enabled), "width": .int(Int(size.width)), "height": .int(Int(size.height)), "bare": .bool(isBare)]])
     }
 }

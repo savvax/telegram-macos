@@ -352,13 +352,26 @@ final class ClientHistory {
     }
 
     func send(_ parts: [ClientFormattedText], reply: MessageId?, at time: ClientSendTime = .now) {
-        let messages: [EnqueueMessage] = parts.enumerated().map { index, part in
-            let subject = index == 0 ? reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) } : nil
-            let attributes: [MessageAttribute] = part.entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: part.entities)]
-            return .message(text: part.text, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: place.threadId, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
-        }
+        let messages = Self.texts(parts, threadId: place.threadId, reply: reply)
         guard !messages.isEmpty else { return }
         send(messages, at: time)
+    }
+
+    static func texts(_ parts: [ClientFormattedText], threadId: Int64?, reply: MessageId? = nil, attributes: [MessageAttribute] = []) -> [EnqueueMessage] {
+        parts.enumerated().map { index, part in
+            let subject = index == 0 ? reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) } : nil
+            let attributes = attributes + (part.entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: part.entities)])
+            return .message(text: part.text, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+        }
+    }
+
+    static func forwards(_ ids: [MessageId], threadId: Int64?, attributes: [MessageAttribute] = []) -> [EnqueueMessage] {
+        ids.map { .forward(source: $0, threadId: threadId, grouping: ids.count > 1 ? .auto : .none, attributes: attributes, correlationId: nil) }
+    }
+
+    static func canForward(_ ids: [MessageId], _ transaction: Transaction) -> Bool {
+        guard let source = ids.first?.peerId else { return false }
+        return canForward(ids, from: source, protected: copyProtected(transaction.getPeerCachedData(peerId: source) as? CachedUserData)) { transaction.getMessage($0) }
     }
 
     func send(_ messages: [EnqueueMessage], at time: ClientSendTime = .now) {
@@ -376,15 +389,10 @@ final class ClientHistory {
     }
 
     func forward(_ ids: [MessageId], at time: ClientSendTime = .now, failed: @escaping () -> Void) {
-        guard let source = ids.first?.peerId else { return }
-        let check = account.postbox.transaction { transaction -> Bool in
-            let user = transaction.getPeerCachedData(peerId: source) as? CachedUserData
-            return Self.canForward(ids, from: source, protected: Self.copyProtected(user)) { transaction.getMessage($0) }
-        }
+        let check = account.postbox.transaction { Self.canForward(ids, $0) }
         let _ = (check |> deliverOnMainQueue).start(next: { [weak self, account, peerId, place] allowed in
             guard allowed else { return failed() }
-            let messages = ids.map { EnqueueMessage.forward(source: $0, threadId: place.threadId, grouping: ids.count > 1 ? .auto : .none, attributes: time.attributes, correlationId: nil) }
-            let _ = enqueueMessages(account: account, peerId: peerId, messages: messages).start()
+            let _ = enqueueMessages(account: account, peerId: peerId, messages: Self.forwards(ids, threadId: place.threadId, attributes: time.attributes)).start()
             guard let self else { return }
             self.newest()
         })

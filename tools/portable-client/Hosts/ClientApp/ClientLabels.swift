@@ -345,6 +345,7 @@ extension EnginePeer {
         case let .user(user): return [user.firstName, user.lastName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
         case let .legacyGroup(group): return group.title
         case let .channel(channel): return channel.title
+        case let .community(community): return community.title
         default: return ""
         }
     }

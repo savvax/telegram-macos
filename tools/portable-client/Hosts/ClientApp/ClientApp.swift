@@ -61,7 +61,7 @@ final class ClientApp {
         }
         self.window = window
         Desktop.back = { [weak self] in self?.escape() ?? false }
-        Desktop.taken = { [weak self] in self?.scroll($0) ?? false }
+        Desktop.taken = { [weak self] in self?.scroll($0) == true || self?.passes($0) == true }
     }
 
     private func placeFocus() {
@@ -81,6 +81,11 @@ final class ClientApp {
         guard !window.value("finding").isTruthy, ["page", "menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) else { return false }
         history.key(name, modifiers: 0)
         return true
+    }
+
+    private func passes(_ name: String) -> Bool {
+        guard let window, let sheet = screens["modal"], ["menu", "dialog"].allSatisfy({ window.value($0) == .null }) else { return false }
+        return ["up", "down"].contains(name) ? sheet.takes(name, modifiers: 0) : name == "enter" && !sheet.editing && sheet.send("returnPressed")
     }
 
     private func escape() -> Bool {
@@ -153,7 +158,7 @@ final class ClientApp {
         picked = nil
         levels.removeAll()
         toasting = nil
-        window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "", "sharing": "",
+        window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "sharing": "",
                       "attached": [], "attachedLast": "", "folders": false, "contacts": .null, "place": .null,
                       "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": ""])
     }

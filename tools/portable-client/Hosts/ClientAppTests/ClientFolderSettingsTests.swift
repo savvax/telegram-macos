@@ -142,7 +142,7 @@ final class ClientFolderSettingsTests: XCTestCase {
         XCTAssertEqual(folder(sample, "News")?.data.categories, [.channels])
         _ = sample.page?.send("reordered", [3, 0])
         try sample.settle("the new order") { self.rows(sample).first == "News" }
-        XCTAssertEqual(filters(sample).first?.id, folder(sample, "News")?.id)
+        XCTAssertEqual(filters(sample).first { $0 != .allChats }?.id, folder(sample, "News")?.id)
     }
 
     func testTooManyFoldersAreRefused() throws {

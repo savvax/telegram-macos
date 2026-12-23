@@ -31,7 +31,7 @@ final class ClientAccountSwitchTests: XCTestCase {
             XCTAssertEqual(window.value("attachedLast"), "", line: line)
             XCTAssertEqual(window.value("draft"), "", line: line)
             XCTAssertEqual(window.value("quote"), .null, line: line)
-            XCTAssertEqual(window.value("forwarding"), "", line: line)
+            XCTAssertEqual(window.value("modal"), .null, line: line)
         }
         try open()
         try menu("Reply")
@@ -44,7 +44,9 @@ final class ClientAccountSwitchTests: XCTestCase {
         XCTAssertEqual(item["name"], "notes.txt")
         XCTAssertEqual(window.value("attachedLast"), item["id"])
         try menu("Forward")
-        try sample.settle("forward") { window.value("forwarding") != "" }
+        try sample.settle("share window") { window.value("modal") != .null }
+        XCTAssertEqual(window.send("escape"), true)
+        try sample.settle("closed") { window.value("modal") == .null }
         XCTAssertEqual(window.value("draft"), "For this account only")
         XCTAssertNotEqual(window.value("quote"), .null)
         try sample.tap("settings-open")

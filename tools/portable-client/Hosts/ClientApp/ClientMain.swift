@@ -47,7 +47,6 @@ final class ClientMain {
     private var header = ClientChatHeader()
     private var drafts: [PeerAndThreadId: Draft] = [:]
     private var later: [PeerAndThreadId: Draft] = [:]
-    private var forwarding: [MessageId] = []
     private var sharing: (text: String, replaces: Bool)?
     private var arriving: [String] = []
     private var parameter: String?
@@ -226,15 +225,24 @@ final class ClientMain {
     func share(_ text: String, replaces: Bool = false) {
         leaveSearch()
         pages.leaveSettings()
-        carry([], text: text, replaces: replaces)
+        carry(text, replaces: replaces)
     }
 
-    private func carry(_ messages: [MessageId], preview: String = "", text: String? = nil, replaces: Bool = false) {
-        (forwarding, sharing) = (messages, text.map { ($0, replaces) })
-        app.show(["forwarding": .string(Self.line(preview)), "sharing": .string(Self.line(text ?? ""))])
+    private func carry(_ text: String?, replaces: Bool = false) {
+        sharing = text.map { ($0, replaces) }
+        app.show(["sharing": .string((text ?? "").replacingOccurrences(of: "\n", with: " "))])
     }
 
-    private static func line(_ text: String) -> String { text.replacingOccurrences(of: "\n", with: " ") }
+    private func forward(_ messages: [Message]) {
+        ClientShare(messages, pages: pages) { [weak self] place, comment in
+            guard let self else { return }
+            drafts[place, default: Draft()].edit = nil
+            drafts[place]?.forward = messages.map(\.id).sorted()
+            if let comment { drafts[place]?.input = comment }
+            open(place)
+            if comment != nil { persistDraft() }
+        }.show()
+    }
 
     private var offersStart: Bool {
         guard let place, header.isBot, header.writable, place.threadId == nil, !isScheduled else { return false }
@@ -304,7 +312,7 @@ final class ClientMain {
             switch route {
             case let .chat(place): self.open(place, message: message?.id, action: action)
             case .topics:
-                if case let .write(text) = action { self.carry([], text: text) }
+                if case let .write(text) = action { self.carry(text) }
                 self.leaveSearch()
                 self.pages.leaveSettings()
                 self.pages.leaveContacts()
@@ -323,17 +331,13 @@ final class ClientMain {
     func open(_ place: PeerAndThreadId, message: MessageId? = nil, action: ClientRoute.Action? = nil) {
         routing.set(nil)
         leaveScheduled()
-        if !forwarding.isEmpty {
-            drafts[place, default: Draft()].forward = forwarding
-            drafts[place]?.edit = nil
-        }
         let isShown = self.place == place, replacement = sharing.flatMap { $0.replaces ? $0.text : nil }
         var added = sharing.flatMap { $0.replaces ? nil : [$0.text] } ?? []
         if let replacement {
             drafts[place, default: Draft()].edit = nil
             drafts[place]?.input = Updated_ChatTextInputState(string: replacement, selectionRange: replacement.utf16.count ..< replacement.utf16.count)
         }
-        if sharing != nil || !forwarding.isEmpty { carry([]) }
+        if sharing != nil { carry(nil) }
         parameter = nil
         switch action {
         case let .write(text): added.append(text)
@@ -533,7 +537,7 @@ final class ClientMain {
             let editing = place.flatMap { drafts[$0]?.edit } != nil
             draft { $0.closeQuote() }
             if !editing { persistDraft() }
-        case "forwardClosed": carry([])
+        case "forwardClosed": carry(nil)
         case "startBot": startBot()
         case "newest": history?.newest()
         case "keyboardToggle": keyboard?.toggle()
@@ -753,8 +757,7 @@ extension ClientMain: ClientHistoryDelegate {
             let action = ClientMenus.name($0)
             if action == "forward" {
                 guard let history, self.history === history, !forward.isEmpty, history.forwardTargets(message.id, asGroup: asGroup) == forward else { return }
-                let preview = forward.count > 1 ? self.labels.album(photos: photos.count, videos: forward.count - photos.count) : self.labels.preview(message)
-                self.carry(forward, preview: preview)
+                self.forward(forward.compactMap(history.message))
                 return
             }
             guard action == "saveAllPhotos" else { return self.perform(action, message) }

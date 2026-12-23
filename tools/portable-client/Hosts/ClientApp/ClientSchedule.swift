@@ -114,7 +114,7 @@ extension ClientPages {
             libraries.implementAction("navigate.premium") { _, _ in self?.unavailable() }
         }
         guard let made else { return }
-        show(made, title: labels.text("ScheduleController.Title"), size: CGSize(width: 330, height: isSeen ? 270 : 240)) { if let time = ClientSendTime($0) { done(time) } }
+        show(made, title: labels.text("ScheduleController.Title"), size: CGSize(width: 330, height: isSeen ? 270 : 240), isAbove: true) { if let time = ClientSendTime($0) { done(time) } }
     }
 
     private func pickDay(_ day: Double?, _ done: @escaping (Value) -> Void) {

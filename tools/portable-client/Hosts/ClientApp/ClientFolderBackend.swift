@@ -4,28 +4,43 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
+typealias EngineItem = TelegramEngine.EngineData.Item
+
 struct LoomAppDataAccountHooks {
     var foldersHost: () -> FoldersHost? = { nil }
     var storeFolder: (TelegramEngine, ChatListFilter) -> Signal<Never, RequestUpdateChatListFilterError> = { _, _ in .complete() }
     var folderSharing: (TelegramEngine) -> any LoomFolderSharingRequests
     var sharedFolder: (LoomCall) -> SharedFolder? = { _ in nil }
     var folderLink: (LoomCall) -> FolderLink? = { _ in nil }
+    var hostObject: (String, LoomCall) -> AnyObject? = { _, _ in nil }
+    var context: (starsContext: StarsContext?, timeDifference: Double)?
+    let analytics: (LoomCall) -> () -> AnyObject? = { _ in { nil } }
+    let canSend: (Peer, Bool, MessageHistoryThreadData?) -> Bool = { $0.canSendMessage($1, threadData: $2) }
     let avatarName: (PeerId) -> String = { "peer:\($0.toInt64())" }
     let visibility: Signal<LoomTelegramReadVisibility, NoError> = .single(LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false, isVisible: { _ in true }))
     let entityRecords: ([MessageTextEntity], [MediaId: Media]) -> Value = { entities, _ in ClientFolderTitle.records(entities) }
     let textEntities: (String, Value) -> [MessageTextEntity] = ClientFolderTitle.entities
+
+    static func balance(_ stars: StarsContext?) -> Signal<StarsContext.State?, NoError> { .single(nil) }
 }
 
 final class LoomAppDataAccountBackend {
     let engine: TelegramEngine
     let hooks: LoomAppDataAccountHooks
     let foldersStore = LoomAppDataFoldersStore()
+    var shareSessions: [ObjectIdentifier: LoomShareSession] = [:]
 
     init(_ engine: TelegramEngine, _ hooks: LoomAppDataAccountHooks) { (self.engine, self.hooks) = (engine, hooks) }
 
     func complete<T, E>(_ call: LoomCall, _ signal: Signal<T, E>, value: @escaping (T) -> Value = { _ in .null }, error: @escaping (E) -> String = { _ in "failed" }, completed: @escaping () -> Value = { .null }) {
         call.waiveTimeout()
         call.onCancel((signal |> deliverOnMainQueue).start(next: { call.reply(value($0)) }, error: { call.fail(.string(error($0))) }, completed: { call.reply(completed()) }).dispose)
+    }
+}
+
+extension TelegramEngine {
+    func loomReadTailChatList(groupId: PeerGroupId, filterPredicate: ChatListFilterPredicate?, count: Int) -> Signal<(ChatListView, ViewUpdateType), NoError> {
+        account.viewTracker.tailChatListView(groupId: groupId, filterPredicate: filterPredicate, count: count)
     }
 }
 

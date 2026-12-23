@@ -66,6 +66,7 @@ final class ClientAvatars {
     }
 
     func mark(_ name: String) -> (name: String, isSelected: Bool)? {
+        if let warning = ["icon.peerScam": "Mark.Scam", "icon.peerFake": "Mark.Fake"][name] { return (warning, false) }
         let parts = name.split(separator: ":"), isSelected = parts.last == "selected"
         guard parts.count > 1, parts[0] == "peerStatus", let peer = peers["peer:" + parts[1]] else { return nil }
         return (peer.isScam ? "Mark.Scam" : peer.isFake ? "Mark.Fake" : (peer.isVerified ? "icon.peerVerified" : "icon.peerPremium") + (isSelected ? "Active" : ""), isSelected)

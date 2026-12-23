@@ -156,7 +156,7 @@ final class ClientAlbumTests: XCTestCase {
     func testForwardUsesTheWholeAlbumFromItsCaptionAndOneItemFromATile() throws {
         let sample = try SampleApp(self), photo = try photo(sample, "photo.png"), clip = try video(sample)
         let (history, key, messages) = try openPairs(sample, [photo, clip, photo, clip, photo, photo], caption: 1, protected: [3], forwardingDisabled: [5])
-        let window = try XCTUnwrap(sample.app.window), strings = sample.app.strings
+        let window = try XCTUnwrap(sample.app.window), own = sample.account.peerId
         func forward(_ key: Int, tile: Int? = nil) throws -> Bool {
             let action: [Value] = tile.map { [.int(key), "action", .int($0)] } ?? [.int(key), "menu"]
             XCTAssertEqual(history.emitted?("drawnRow", action), true)
@@ -170,21 +170,30 @@ final class ClientAlbumTests: XCTestCase {
             sample.draw()
             return true
         }
-        let photos = try XCTUnwrap(strings.formatted("PeerInfo.MediaList.Photos", [1]))
-        let videos = try XCTUnwrap(strings.formatted("PeerInfo.MediaList.Videos", [1]))
+        var expected: [MessageId] = []
+        func arrives(_ sources: Message...) throws {
+            expected += sources.map(\.id)
+            try sample.tap("peer:\(own.toInt64())")
+            try sample.settle("forwarded album") {
+                self.first(sample.account.postbox.transaction { transaction -> [MessageId] in
+                    var sent: [Message] = []
+                    transaction.withAllMessages(peerId: own, namespace: Namespaces.Message.Local) { sent.append($0); return true }
+                    return sent.sorted { $0.index < $1.index }.compactMap { $0.attributes.lazy.compactMap { ($0 as? ForwardSourceInfoAttribute)?.messageId }.first }
+                }) == expected
+            }
+            try sample.settle("closed") { window.value("modal") == .null }
+        }
         XCTAssertTrue(try forward(key))
-        XCTAssertEqual(window.value("forwarding").asString, photos + ", " + videos)
-        _ = window.emitted?("forwardClosed", [])
+        try arrives(messages[0], messages[1])
         XCTAssertTrue(try forward(key, tile: 1))
-        XCTAssertEqual(window.value("forwarding").asString, strings.localized("Chat.List.Video") + ", Lake")
-        _ = window.emitted?("forwardClosed", [])
+        try arrives(messages[1])
         let second = Int(messages[2].stableId)
         XCTAssertFalse(try forward(second))
         XCTAssertFalse(try forward(second, tile: 1))
         XCTAssertFalse(try forward(Int(messages[4].stableId)))
         XCTAssertFalse(try forward(Int(messages[4].stableId), tile: 1))
         XCTAssertTrue(try forward(second, tile: 0))
-        XCTAssertEqual(window.value("forwarding").asString, strings.localized("Chat.List.Photo"))
+        try arrives(messages[2])
     }
 
     func testSameVideoInTwoMessagesHasIndependentMenusAndPlayback() throws {
