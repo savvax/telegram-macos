@@ -219,8 +219,6 @@
   "packages/ThemeSettings:tests": 378,
   "packages/UniqueGiftBackground:sources": 688,
   "packages/UniqueGiftBackground:tests": 295,
-  "packages/UniqueGiftRenderer:sources": 519,
-  "packages/UniqueGiftRenderer:tests": 683,
   "packages/WalletEngine:sources": 34,
   "packages/WalletEngine:tests": 372,
   "packages/WalletUI:sources": 11771,

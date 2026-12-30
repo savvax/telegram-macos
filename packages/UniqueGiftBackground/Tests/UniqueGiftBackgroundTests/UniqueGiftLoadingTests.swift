@@ -26,7 +26,7 @@ final class UniqueGiftLoadingTests: XCTestCase {
     }
 
     private func drawn(_ content: UniqueGiftBackgroundContent, _ style: UniqueGiftBackgroundStyle, glyph: UniqueGiftGlyph? = nil) throws -> [UInt8] {
-        let key = UniqueGiftBackgroundKey(geometry: style.geometry(size: size), colors: content.colors, glyphId: nil, scale: 1, renderSpace: UniqueGiftBackgroundKey.renderSpace(nil))
+        let key = UniqueGiftBackgroundKey(style: style, size: size, colors: content.colors, glyphId: nil, scale: 1, renderSpace: UniqueGiftBackgroundKey.renderSpace(nil))
         return try XCTUnwrap(key.render(glyph: glyph)).rgba()
     }
 

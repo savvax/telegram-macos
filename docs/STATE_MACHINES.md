@@ -1356,11 +1356,11 @@ Regression: `LinuxTimeZoneTests`.
 | Any | Memory pressure warning or critical | — | Release idle AI chat contents; purge every image cache, the clip, gift and 3D caches, `URLCache`, Postbox table caches; trim the allocator |
 | Any | Monitor deinit | — | Invalidate both timers; a pending trim log is skipped |
 
-Regression: `MemoryPressureMonitorTests` (TelegramContext, with a clock of its own). Release actions: `ScopedImageCacheTests` (Loom, LoomUITests), `ModelPreviewSnapshotCacheTests` (ModelPreviewUI), `UniqueGiftCacheTests` (UniqueGiftRenderer).
+Regression: `MemoryPressureMonitorTests` (TelegramContext, with a clock of its own). Release actions: `ScopedImageCacheTests` (Loom, LoomUITests), `ModelPreviewSnapshotCacheTests` (ModelPreviewUI), `UniqueGiftCacheTests` (UniqueGiftBackground).
 
 ### 3D preview and gift glyph caches
 
-`ModelPreviewStore` keeps at most 32 decoded models within 256 MiB and at most 48 snapshots within 24 MiB, each snapshot charged its backing bytes (`bytesPerRow * height` of the rendered `CGImage`; a 300×200 bubble at 2× is 0.94 MiB). `purge()` empties both. `UniqueGiftGlyph` keeps only the 8-bit mask; the BGRA template is built from the mask on first access (under a lock, once) and kept with the glyph. `UniqueGiftGlyphCache` holds at most 64 glyphs, least recently used first out, and drops glyphs unused for 10 minutes with a 60-second sweep that runs only while the cache is populated.
+`ModelPreviewStore` keeps at most 32 decoded models within 256 MiB and at most 48 snapshots within 24 MiB, each snapshot charged its backing bytes (`bytesPerRow * height` of the rendered `CGImage`; a 300×200 bubble at 2× is 0.94 MiB). `purge()` empties both. `UniqueGiftGlyph` keeps only the 8-bit mask; the BGRA template is built from the mask on first access (under a lock, once) and kept with the glyph. `UniqueGiftPatternGlyphs` holds at most 64 glyphs, least recently used first out, and drops glyphs unused for 10 minutes with a 60-second sweep that runs only while the cache is populated.
 
 | State | Event | Transition |
 |---|---|---|
