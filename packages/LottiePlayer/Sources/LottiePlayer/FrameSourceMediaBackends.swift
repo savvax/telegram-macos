@@ -23,15 +23,6 @@ final class IsolatedMediaDataInput: MediaDecodeInputSource {
     }
 }
 
-func openIsolatedVideo(data: Data, path: String?, cancellation: MediaDecodeOpenCancellation,
-                       isCancelled: @escaping () -> Bool, completion: @escaping (IsolatedVideoSource?) -> Void) {
-    if let path, !path.isEmpty {
-        IsolatedVideoSource.open(path: path, cancellation: cancellation, isCancelled: isCancelled, completion: completion)
-    } else {
-        IsolatedVideoSource.open(data: data, cancellation: cancellation, isCancelled: isCancelled, completion: completion)
-    }
-}
-
 final class IsolatedMediaFrameBackend: FrameSourceMediaBackend {
     private let stillQueue = OperationQueue()
 
@@ -59,7 +50,7 @@ final class IsolatedMediaFrameBackend: FrameSourceMediaBackend {
             completion(.failure(FrameSourceBackendError(.invalidRequest, retryable: false)))
             return nil
         }
-        openIsolatedVideo(data: data, path: path, cancellation: cancellation, isCancelled: { cancellation.isCancelled }) { source in
+        IsolatedVideoSource.open(data: data, path: path, cancellation: cancellation, isCancelled: { cancellation.isCancelled }) { source in
             guard !cancellation.isCancelled else { return }
             guard let source else { return completion(.failure(FrameSourceBackendError(.loadFailed, retryable: false))) }
             let width = Int32(source.info.width), height = Int32(source.info.height)
@@ -70,13 +61,15 @@ final class IsolatedMediaFrameBackend: FrameSourceMediaBackend {
             func opened(_ frames: Int?) {
                 guard !cancellation.isCancelled else { return }
                 let info = FrameSourceInfo(width: width, height: height, frames: frames, rate: rate, tintable: false)
-                completion(.success(IsolatedWebmFrameSession(source: source, info: info, data: data, path: path)))
+                completion(.success(IsolatedWebmFrameSession(source: source, info: info) {
+                    IsolatedVideoSource.openAndWait(data: data, path: path, timeout: 5, isCancelled: $0)
+                }))
             }
-            if source.info.durationValue > 0, source.info.durationTimescale > 0 {
-                let count = Double(source.info.durationValue) / Double(source.info.durationTimescale) * Double(rate)
-                opened(max(1, Int(min(Double(LottieRenderLimits.maximumFrameIndex), count.rounded()))))
+            let slots = source.info.durationTimescale > 0 ? (Double(source.info.durationValue) / Double(source.info.durationTimescale) * Double(rate)).rounded() : 0
+            if slots >= 2 {
+                opened(Int(min(Double(LottieRenderLimits.maximumFrameIndex), slots)))
             } else {
-                DispatchQueue.global(qos: .userInitiated).async { opened(source.countFrames { cancellation.isCancelled }) }
+                DispatchQueue.global(qos: .userInitiated).async { opened(source.countSlots(rate: rate) { cancellation.isCancelled }) }
             }
         }
         return { cancellation.cancel() }
@@ -104,13 +97,27 @@ protocol WebmFrameProducer: AnyObject {
 
 extension IsolatedVideoSource: WebmFrameProducer {}
 
+private struct WebmFrameSlots {
+    private var start = 0.0, last = -1
+
+    mutating func slot(of frame: MediaDecodeVideoFrame, rate: Int32) -> Int {
+        let time = frame.pts.seconds
+        if last < 0 { start = time }
+        let nearest = ((time - start) * Double(rate)).rounded()
+        let limit = Int(LottieRenderLimits.maximumFrameIndex) - 1
+        last = min(limit, max(last + 1, nearest <= Double(limit) ? Int(max(0, nearest)) : 0))
+        return last
+    }
+}
+
 extension WebmFrameProducer {
-    func countFrames(isCancelled: () -> Bool) -> Int? {
+    func countSlots(rate: Int32, isCancelled: () -> Bool) -> Int? {
         let deadline = DispatchTime.now() + 5
+        var slots = WebmFrameSlots(), count = 0
         defer { seek(toTimestamp: .zero) }
-        for count in 0 ... 240 {
+        for _ in 0 ... 240 {
             switch nextFrame(isCancelled: { isCancelled() || .now() >= deadline }) {
-            case .value: continue
+            case let .value(frame): count = slots.slot(of: frame, rate: rate) + 1
             case .end: return count > 0 ? count : nil
             case .failed, .waiting: return nil
             }
@@ -137,11 +144,12 @@ extension WebmFrameProducer {
 final class IsolatedWebmFrameSession: FrameSourceMediaSession {
     let info: FrameSourceInfo
     private let queue = DispatchQueue(label: "org.telegram.FrameSource.webm", qos: .userInitiated), lock = NSLock()
-    private let data: Data, path: String?
-    private var source: WebmFrameProducer?, cursor = 0, knownFrames: Int?
+    private let openAgain: (@escaping () -> Bool) -> WebmFrameProducer?
+    private var source: WebmFrameProducer?, slots = WebmFrameSlots(), hasEnded = false, isBroken = false, knownFrames: Int?
+    private var held: (slot: Int, frame: MediaDecodeVideoFrame)?, next: (slot: Int, frame: MediaDecodeVideoFrame)?
 
-    init(source: WebmFrameProducer, info: FrameSourceInfo, data: Data, path: String?) {
-        (self.source, self.info, self.data, self.path) = (source, info, data, path)
+    init(source: WebmFrameProducer, info: FrameSourceInfo, openAgain: @escaping (@escaping () -> Bool) -> WebmFrameProducer?) {
+        (self.source, self.info, self.openAgain) = (source, info, openAgain)
     }
 
     func close() {
@@ -150,7 +158,10 @@ final class IsolatedWebmFrameSession: FrameSourceMediaSession {
             return source
         }
         existing?.setOnAvailable(nil)
+        queue.async { self.forget() }
     }
+
+    private func forget() { (held, next, slots, hasEnded) = (nil, nil, WebmFrameSlots(), false) }
 
     func render(first: Int, count: Int, step: Int, width: Int32, height: Int32, bytesPerRow: Int32,
                 completion: @escaping (Result<FrameSourceMediaBatch, FrameSourceBackendError>) -> Void) -> (() -> Void)? {
@@ -177,54 +188,56 @@ final class IsolatedWebmFrameSession: FrameSourceMediaSession {
             return completion(.failure(FrameSourceBackendError(.invalidRequest, retryable: false)))
         }
         var reopened = false
-        if first < cursor {
-            activeSource.seek(toTimestamp: .zero)
-            cursor = 0
-        }
         func reopen() -> Bool {
-            guard !reopened, let replacement = IsolatedVideoSource.openAndWait(data: data, path: path, timeout: 5, isCancelled: isCancelled),
-                  lock.withLock({ guard source != nil else { return false }
-                      source = replacement
-                      return true }) else { return false }
-            (activeSource, cursor, reopened) = (replacement, 0, true)
+            guard !reopened, let replacement = openAgain(isCancelled), lock.withLock({ guard source != nil else { return false }
+                source = replacement
+                return true }) else { return false }
+            (activeSource, reopened, isBroken) = (replacement, true, false)
+            forget()
             return true
         }
+        if isBroken, !reopen() { return completion(.failure(FrameSourceBackendError(.helperLost, retryable: true))) }
+        if let held, first < held.slot {
+            activeSource.seek(toTimestamp: .zero)
+            forget()
+        }
         let frameByteCount = height * bytesPerRow
-        var output = Data(capacity: frameByteCount * count), collected = 0, nextWanted = first, eofReached = false
+        var output = Data(capacity: frameByteCount * count), collected = 0
         while collected < count && !isCancelled() {
-            switch activeSource.nextFrame(isCancelled: isCancelled) {
-            case let .value(frame):
-                let index = cursor
-                cursor += 1
-                if index < nextWanted { continue }
-                guard let bgra = frame.pixels.bgra(width: width, height: height, bytesPerRow: bytesPerRow, unpremultiply: false),
+            let slot = first + collected * step
+            if let held, held.slot == slot || hasEnded || next.map({ $0.slot > slot }) == true {
+                if let knownFrames, slot >= knownFrames { break }
+                guard let bgra = held.frame.pixels.bgra(width: width, height: height, bytesPerRow: bytesPerRow, unpremultiply: false),
                       bgra.count == frameByteCount else {
                     return completion(.failure(FrameSourceBackendError(.invalidReply, retryable: false)))
                 }
                 output.append(bgra)
                 collected += 1
-                nextWanted += step
+                continue
+            }
+            if next != nil {
+                (held, next) = (next, nil)
+                continue
+            }
+            switch activeSource.nextFrame(isCancelled: isCancelled) {
+            case let .value(frame):
+                let taken = (slot: slots.slot(of: frame, rate: info.rate), frame: frame)
+                if held != nil, taken.slot > slot { next = taken } else { held = taken }
             case .end:
-                if cursor > 0 && knownFrames == nil { knownFrames = cursor }
-                if collected > 0 {
-                    eofReached = true
-                    break
-                }
-                if let knownFrames, first >= knownFrames {
-                    return completion(.failure(FrameSourceBackendError(.invalidRequest, retryable: false)))
-                }
-                return completion(.failure(FrameSourceBackendError(.loadFailed, retryable: false)))
+                guard let held else { return completion(.failure(FrameSourceBackendError(.loadFailed, retryable: false))) }
+                hasEnded = true
+                if info.frames == nil { knownFrames = held.slot + 1 }
             case .waiting: continue
             case .failed:
                 guard !isCancelled() else { return completion(.failure(FrameSourceBackendError(.helperLost, retryable: true))) }
-                if collected == 0, reopen() { continue }
+                if reopen() { continue }
+                isBroken = true
                 return completion(.failure(FrameSourceBackendError(.helperLost, retryable: true)))
             }
-            if eofReached { break }
         }
         guard !isCancelled() else { return completion(.failure(FrameSourceBackendError(.helperLost, retryable: true))) }
-        guard collected > 0 else { return completion(.failure(FrameSourceBackendError(.loadFailed, retryable: false))) }
-        let isLast = eofReached || (knownFrames.map { first + (collected - 1) * step + 1 >= $0 } ?? false)
+        guard collected > 0 else { return completion(.failure(FrameSourceBackendError(.invalidRequest, retryable: false))) }
+        let isLast = collected < count || (info.frames ?? knownFrames).map { first + (collected - 1) * step + 1 >= $0 } == true
         completion(.success(FrameSourceMediaBatch(rowBytes: bytesPerRow, bytes: output, count: collected, isLast: isLast, discoveredFrames: knownFrames)))
     }
 }

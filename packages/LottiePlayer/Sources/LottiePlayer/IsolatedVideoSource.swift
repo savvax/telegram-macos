@@ -71,7 +71,7 @@ public final class IsolatedVideoSource {
     static func openAndWait(data: Data, path: String?, timeout: Double, isCancelled: @escaping () -> Bool) -> IsolatedVideoSource? {
         let cancellation = MediaDecodeOpenCancellation(), ready = DispatchSemaphore(value: 0)
         var opened: IsolatedVideoSource?
-        openIsolatedVideo(data: data, path: path, cancellation: cancellation, isCancelled: { cancellation.isCancelled || isCancelled() }) { source in
+        open(data: data, path: path, cancellation: cancellation, isCancelled: { cancellation.isCancelled || isCancelled() }) { source in
             opened = source
             ready.signal()
         }
@@ -82,21 +82,14 @@ public final class IsolatedVideoSource {
         return opened
     }
 
-    public static func open(path: String, hardware: Bool = false, capacity: Int = 1, patience: Double = 10, cancellation: MediaDecodeOpenCancellation? = nil, isCancelled: @escaping () -> Bool = { false }, completion: @escaping (IsolatedVideoSource?) -> Void) {
-        open(makeInput: { IsolatedMediaFileInput(path: path, cancellation: cancellation).map { ($0, $0.size, $0.identity) } }, hardware: hardware, capacity: capacity, patience: patience, cancellation: cancellation, isCancelled: isCancelled, completion: completion)
-    }
-
-    public static func open(data: Data, hardware: Bool = false, capacity: Int = 1, patience: Double = 10, cancellation: MediaDecodeOpenCancellation? = nil, isCancelled: @escaping () -> Bool = { false }, completion: @escaping (IsolatedVideoSource?) -> Void) {
-        open(makeInput: { IsolatedMediaDataInput(data: data).map { ($0, $0.size, $0.identity) } }, hardware: hardware, capacity: capacity, patience: patience, cancellation: cancellation, isCancelled: isCancelled, completion: completion)
-    }
-
-    private static func open(makeInput: @escaping () -> (any MediaDecodeInputSource, Int64, String)?, hardware: Bool, capacity: Int, patience: Double, cancellation: MediaDecodeOpenCancellation?, isCancelled: @escaping () -> Bool, completion: @escaping (IsolatedVideoSource?) -> Void) {
+    public static func open(data: Data = Data(), path: String? = nil, hardware: Bool = false, capacity: Int = 1, patience: Double = 10, cancellation: MediaDecodeOpenCancellation? = nil, isCancelled: @escaping () -> Bool = { false }, completion: @escaping (IsolatedVideoSource?) -> Void) {
+        func makeInput() -> (any MediaDecodeInputSource, Int64, String)? {
+            if let path, !path.isEmpty { return IsolatedMediaFileInput(path: path, cancellation: cancellation).map { ($0, $0.size, $0.identity) } }
+            return IsolatedMediaDataInput(data: data).map { ($0, $0.size, $0.identity) }
+        }
         let queue = DispatchQueue.global(qos: .userInitiated)
         queue.async {
-            guard !isCancelled(), let (input, size, identity) = makeInput() else {
-                completion(nil)
-                return
-            }
+            guard !isCancelled(), let (input, size, identity) = makeInput() else { return completion(nil) }
             let deadline = DispatchTime.now() + patience
             var busy = MediaDecodeBackoff(initial: 0.01, maximum: 0.2)
             func attempt() {
@@ -136,19 +129,17 @@ public final class IsolatedVideoSource {
     }
 
     public func readFrame(maxPts: MediaDecodeTimestamp?) -> (MediaTrackFrame?, CGFloat, CGFloat, Bool, Bool) {
-        switch takeFrame() {
+        let taken = takeFrame()
+        var shown: MediaTrackFrame?, hasEnded = false, hasFailed = false
+        switch taken {
         case let .value(frame):
-            let offset = maxPts.flatMap { maximum in
-                frame.presentationTimestamp.map { $0 < maximum } == true ? maximum : nil
-            } ?? .zero
-            return (isolatedMediaTrackFrame(frame, offset: offset, filterFrames: filterFrames), CGFloat(info.rotationRadians), CGFloat(info.sampleAspectRatio), false, false)
-        case .end:
-            return (nil, CGFloat(info.rotationRadians), CGFloat(info.sampleAspectRatio), true, false)
-        case .failed:
-            return (nil, CGFloat(info.rotationRadians), CGFloat(info.sampleAspectRatio), false, true)
-        case .waiting:
-            return (nil, CGFloat(info.rotationRadians), CGFloat(info.sampleAspectRatio), false, false)
+            let offset = maxPts.flatMap { maximum in frame.presentationTimestamp.map { $0 < maximum } == true ? maximum : nil } ?? .zero
+            shown = isolatedMediaTrackFrame(frame, offset: offset, filterFrames: filterFrames)
+        case .end: hasEnded = true
+        case .failed: hasFailed = true
+        case .waiting: break
         }
+        return (shown, CGFloat(info.rotationRadians), CGFloat(info.sampleAspectRatio), hasEnded, hasFailed)
     }
 
     public func readLoopFrame(state: IsolatedVideoLoopState) -> (IsolatedVideoFrame?, CGFloat, CGFloat, Bool, Bool) {
