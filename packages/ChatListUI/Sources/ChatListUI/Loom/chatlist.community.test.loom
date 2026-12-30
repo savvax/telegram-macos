@@ -317,6 +317,19 @@ test "Show as One Chat turns on when unchecked" {
     expectCall("chats.collapseCommunity", args: [true], count: 1)
 }
 
+test "Show as One Chat keeps its choice when the community changed behind the menu" {
+    set(data: ["ready": true, "collapsed": true, "items": []])
+    expect(last(menuItems()).id == "separate" && last(menuItems()).icon == "menu_check_selected")
+    handle("communityMenu", args: ["one"])
+    expectCall("chats.collapseCommunity", count: 0)
+    expectCall("ui.done", count: 1)
+    handle("communityMenu", args: ["separate"])
+    expectCall("chats.collapseCommunity", args: [false], count: 1)
+    set(data: ["ready": true, "collapsed": false, "items": []])
+    handle("communityMenu", args: ["separate"])
+    expectCall("chats.collapseCommunity", count: 1)
+}
+
 test "Search filters keep the query and reset pagination" {
     set(searching: true, query: "news", page: 2, messageSource: "groups")
     tap("filter-photos")

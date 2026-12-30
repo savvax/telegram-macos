@@ -454,3 +454,16 @@ test "the price of a username keeps its thousands and the name of its currency" 
     set(data: ["cryptoAmount": "5000000000", "fiatAmount": "123456", "currency": "BRL"])
     expect(contains(last(collectibleUsernameRows(data)).value, "R$ 1.234,56"))
 }
+
+test "Hide from Profile in the menu never shows the gift again when the switch was answered meanwhile" {
+    set(data: [...data, "kind": "gift", "giftSlug": "a", "displayedOnProfile": true])
+    handle("toggleProfile")
+    expectCall("gifts.displayOnProfile", args: ["a", false, "profileToggled"], count: 1)
+    expect(where(menuItems(), "id", "hideFromProfile")[0].title == "Hide from Profile")
+    handle("profileToggled", args: [true])
+    handle("menuPicked", args: ["hideFromProfile"])
+    expectCall("gifts.displayOnProfile", count: 1)
+    expect(where(menuItems(), "id", "showOnProfile")[0].title == "Show on Profile")
+    handle("menuPicked", args: ["showOnProfile"])
+    expectCall("gifts.displayOnProfile", args: ["a", true, "profileToggled"], count: 1)
+}

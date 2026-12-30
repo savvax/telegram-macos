@@ -70,7 +70,7 @@ func ordered(items) = sortBy(items, chat => -lastTimestamp(chat))
 func adminItems() = isAdmin() ? [chatMenuEntry(l10n("CommunityList.EditCommunity"), "edit", "menu_edit")] : []
 func addItems() = canAdd() ? [chatMenuEntry(l10n("CommunityList.AddChat"), "add", "menu_plus")] : []
 func menuItems() = adminItems() + addItems() + (isAdmin() || canAdd() ? [chatMenuSep()] : []) +
-    [chatMenuEntry(l10n("CommunityList.ShowAsOneChat"), "one", data.collapsed ? "menu_check_selected" : "")]
+    [chatMenuEntry(l10n("CommunityList.ShowAsOneChat"), data.collapsed ? "separate" : "one", data.collapsed ? "menu_check_selected" : "")]
 func peerSearchID(item) = "peer-\(item.id)"
 func messageSearchID(item) = "message-\(item.id)-\(item.namespace)-\(item.message)"
 func senderLabel(chat) = chat.senderIsMe == true ? l10n("ChatList.You") : (chat.sender ?? "")
@@ -101,8 +101,8 @@ on rightButton() { ui.menu("communityMenu", menuItems()) }
 on communityMenu(action) {
     if action == "edit" && isAdmin() { navigate.editCommunity() }
     if action == "add" { emit("addChat") }
-    if action == "one" {
-        chats.collapseCommunity(data.collapsed != true)
+    if action == "one" || action == "separate" {
+        if (data.collapsed == true) != (action == "one") { chats.collapseCommunity(action == "one") }
         ui.done()
     }
 }

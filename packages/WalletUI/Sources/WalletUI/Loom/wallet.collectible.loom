@@ -222,12 +222,13 @@ on toggleProfile() {
 func canCraft(d) = d.kind == "gift" && d.hasChance == true && !d.hasListing && !d.tradingRestricted && !d.walletBusy && (d.giftSlug ?? "") != ""
 on craftReady() { ui.done() }
 
+func profileAction() = shownOnProfile() ? "hideFromProfile" : "showOnProfile"
 func menuItems() {
     let card = cardActions(data.card)
     return isUsername() ? usernameActions(ownedUsername(data), explorerUrl(data) != "") : cardMenuItems(card)
         + (count(card) > 0 ? [["separator": true]] : [])
         + (isGift() && giftLink() != "" ? [["id": "copyLink", "title": l10n("Modal.CopyLink")], ["id": "shareLink", "title": l10n("Modal.Share")]] : [])
-        + (shownOnProfile() != nil ? [["id": "toggleProfile", "title": l10n(shownOnProfile() ? "Gift.View.Context.HideFromProfile" : "Gift.View.Context.ShowOnProfile")]] : [])
+        + (shownOnProfile() != nil ? [["id": profileAction(), "title": l10n(shownOnProfile() ? "Gift.View.Context.HideFromProfile" : "Gift.View.Context.ShowOnProfile")]] : [])
         + (canCraft(data) ? [["id": "craft", "title": l10n("StarGift.Craft.MenuItem")]] : [])
         + (isGift() && allowsTrading() && !data.hasListing ? [["id": "transfer", "title": l10n("Gift.Context.Transfer")]] : [])
         + (explorerUrl(data) != "" ? [["id": "explorer", "title": l10n("Wallet.CollectibleDetailsController.ViewInExplorer")]] : [])
@@ -382,7 +383,7 @@ on menuPicked(id) {
         if giftLink() != "" {
             ui.share(giftLink())
         }
-    } else if id == "toggleProfile" {
+    } else if id == profileAction() {
         emit("toggleProfile")
     } else if id == "transfer" {
         emit("runTransfer")

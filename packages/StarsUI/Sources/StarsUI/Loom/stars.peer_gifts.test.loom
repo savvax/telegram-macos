@@ -133,3 +133,41 @@ test "wearing a gift in a channel below the needed level opens its boosts" {
     expectCall("navigate.boost", count: 2)
     expectCall("ui.toast", count: 0)
 }
+
+test "a choice in the menu of a gift never does the opposite of what it said" {
+    set(peerId: "1", premium: true, data: [...data, "ownProfile": true, "pinnedCount": 1, "collections": [["id": 7, "title": "Favourites"]], "gifts": [["key": "pepe", "giftId": "7", "isUnique": true, "hasReference": true, "pinned": false, "saved": true, "collectionIds": []]]])
+    handle("giftMenu", args: ["pepe"])
+    set(data: [...data, "wornGiftId": "7", "gifts": [["key": "pepe", "giftId": "7", "isUnique": true, "hasReference": true, "pinned": true, "saved": false, "collectionIds": [7]]]])
+    handle("giftMenuPicked", args: ["pin"])
+    handle("giftMenuPicked", args: ["wear"])
+    handle("giftMenuPicked", args: ["visibility"])
+    handle("giftMenuPicked", args: ["c:7"])
+    expectCall("gifts.togglePin", count: 0)
+    expectCall("gifts.toggleWear", count: 0)
+    expectCall("gifts.toggleSaved", count: 0)
+    expectCall("gifts.toggleMembership", count: 0)
+    handle("giftMenu", args: ["pepe"])
+    set(data: [...data, "wornGiftId": nil, "gifts": [["key": "pepe", "giftId": "7", "isUnique": true, "hasReference": true, "pinned": false, "saved": true, "collectionIds": []]]])
+    handle("giftMenuPicked", args: ["pin"])
+    handle("giftMenuPicked", args: ["wear"])
+    handle("giftMenuPicked", args: ["visibility"])
+    handle("giftMenuPicked", args: ["c:7"])
+    expectCall("gifts.togglePin", count: 0)
+    expectCall("gifts.toggleWear", count: 0)
+    expectCall("gifts.toggleSaved", count: 0)
+    expectCall("gifts.toggleMembership", count: 0)
+}
+
+test "a gift put on elsewhere leaves the other choices of its open menu alone" {
+    set(peerId: "1", premium: true, data: [...data, "ownProfile": true, "pinnedCount": 1, "collections": [["id": 7, "title": "Favourites"]], "gifts": [["key": "pepe", "giftId": "7", "isUnique": true, "hasReference": true, "pinned": false, "saved": true, "collectionIds": []]]])
+    handle("giftMenu", args: ["pepe"])
+    set(data: [...data, "wornGiftId": "7"])
+    handle("giftMenuPicked", args: ["pin"])
+    handle("giftMenuPicked", args: ["visibility"])
+    handle("giftMenuPicked", args: ["c:7"])
+    handle("giftMenuPicked", args: ["transfer"])
+    expectCall("gifts.togglePin", args: ["pepe"], count: 1)
+    expectCall("gifts.toggleSaved", args: ["pepe"], count: 1)
+    expectCall("gifts.toggleMembership", args: [7, "pepe"], count: 1)
+    expectCall("navigate.transferGift", args: ["pepe"], count: 1)
+}
