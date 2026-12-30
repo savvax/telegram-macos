@@ -357,3 +357,27 @@ test "Create of a folder that gets no answer gives the button back after 30 seco
     advance(15000)
     expectCall("ui.done", count: 0)
 }
+
+test "a folder link can be deleted again when the first deletion gets no answer" {
+    set(data: [...data, "inviteLinks": [["url": "https://t.me/addlist/a", "title": "Team", "chatCount": 2, "revoked": false], ["url": "https://t.me/addlist/b", "title": "Work", "chatCount": 3, "revoked": false]]])
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/a"]])
+    handle("deleteLinkConfirmed")
+    advance(29999)
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/b"]])
+    expectCall("ui.confirm", count: 1)
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("deleteLinkResult", args: [true])
+    expectCall("ui.info", count: 1)
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/b"]])
+    expectCall("ui.confirm", count: 2)
+}
+
+test "a folder link deletion that was answered says nothing after 30 seconds" {
+    set(data: [...data, "inviteLinks": [["url": "https://t.me/addlist/a", "title": "Team", "chatCount": 2, "revoked": false]]])
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/a"]])
+    handle("deleteLinkConfirmed")
+    handle("deleteLinkResult", args: [true])
+    advance(31000)
+    expectCall("ui.info", count: 0)
+}

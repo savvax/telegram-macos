@@ -216,3 +216,31 @@ test "bought gifts that couldn't be loaded say so instead of an empty list" {
     expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
     expect(!opening)
 }
+
+test "a prepared gift that gets no answer gives the button back, and its late answer does not close the window" {
+    scenario("silent")
+    set(prepareSelfGift: true)
+    handle("primary")
+    advance(29999)
+    expect(joining && button.loading)
+    advance(1)
+    expect(!joining && button.loading == nil)
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+    handle("primary")
+    advance(16000)
+    expect(joining && button.loading)
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", count: 1)
+}
+
+test "bought gifts that get no answer can be asked for again and do not open later" {
+    scenario("silent")
+    handle("link", args: ["acquired"])
+    advance(30000)
+    expect(!opening)
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+    advance(16000)
+    expectCall("ui.modal", count: 0)
+    handle("link", args: ["acquired"])
+    expectCall("gifts.acquired", count: 2)
+}

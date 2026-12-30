@@ -223,3 +223,25 @@ test "the list keeps the emoji of a name still when its animation is off" {
     expect(folderRuns(["title": "🙂", "animated": false, "entities": [["offset": 0, "length": 2, "fileId": "7"]]])[0].emoji == "7:still")
     expect(folderRuns(["title": "🙂", "animated": true, "entities": [["offset": 0, "length": 2, "fileId": "7"]]])[0].emoji == "7")
 }
+
+test "two quick clicks on Add take one recommended folder" {
+    scenario("suggested")
+    tap("recommended.0")
+    tap("recommended.0")
+    expectCall("folders.addRecommended", count: 1)
+    advance(5000)
+    tap("recommended.0")
+    expectCall("folders.addRecommended", count: 2)
+}
+
+test "the second click of a double click does not take the folder that moved under it" {
+    scenario("suggested")
+    tap("recommended.0")
+    set(data: [...data, "suggested": [["index": 0, "title": "Personal", "text": "Only messages from personal chats."]]])
+    handle("change", args: ["data"])
+    tap("recommended.0")
+    expectCall("folders.addRecommended", count: 1)
+    advance(500)
+    tap("recommended.0")
+    expectCall("folders.addRecommended", count: 2)
+}

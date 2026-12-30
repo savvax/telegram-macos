@@ -265,3 +265,44 @@ test "an auction gift that couldn't be prepared says so and can be pressed again
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
     expect(checking == "")
 }
+
+test "a locked gift that gets no answer lets another gift be chosen after 30 seconds" {
+    scenario("silent")
+    set(catalog: ["gifts": [["key": "stars.42"], ["key": "stars.43"]], "collectibles": [], "products": []])
+    handle("gift", args: ["stars.42"])
+    advance(29999)
+    expect(checking == "stars.42")
+    advance(1)
+    expect(checking == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(16000)
+    expectCall("navigate.giftItem", count: 0)
+    handle("gift", args: ["stars.43"])
+    expectCall("gifts.checkLock", args: ["stars.43"], count: 1)
+}
+
+test "an auction that gets no answer gives the gifts back and opens nothing later" {
+    scenario("silent")
+    set(activeGift: "gold", catalog: ["peerId": "7", "gifts": [["key": "gold", "giftId": "25", "auction": true]]])
+    handle("lockChecked", args: ["gold", "available"])
+    advance(30000)
+    expect(checking == "" && auction == nil)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(16000)
+    expectCall("navigate.giftAuction", count: 0)
+    expectCall("navigate.giftItem", count: 0)
+}
+
+test "a late prepared gift opens nothing, also while the second try waits" {
+    scenario("silent")
+    set(activeGift: "gold", auction: ["giftId": 25, "hasVariants": true], selfGift: true)
+    handle("auctionContinue", args: ["gold"])
+    advance(30000)
+    expect(checking == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("auctionContinue", args: ["gold"])
+    advance(16000)
+    expect(checking == "gold")
+    expectCall("navigate.giftItem", count: 0)
+    expectCall("ui.info", count: 1)
+}

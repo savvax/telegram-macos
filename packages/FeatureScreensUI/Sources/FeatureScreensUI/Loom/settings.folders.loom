@@ -25,6 +25,8 @@ state ready = nil
 state removing = nil
 state viewportWidth = 360
 state compact = nil
+state adding = nil
+state addingLimit = nil
 
 func hasRoom() = folderCount() < (limits.current.folders ?? 0)
 func maxLimit() = limits.max.folders ?? 0
@@ -41,6 +43,10 @@ func revealFocus() {
 on appear() { revealFocus() }
 on change(name) {
     if ready == nil && loaded() { ready = true }
+    if adding != nil && data.suggested != adding {
+        addingLimit.cancel()
+        addingLimit = after(0.5) { adding = nil }
+    }
     revealFocus()
 }
 
@@ -111,7 +117,13 @@ on toggle(id) {
         if limits.premium ?? false { folders.setTags(!data.showTags) } else { ui.toast(l10n("ChatList.Folder.PremiumAlert"), nil, ["button": l10n("Alert.LearnMore"), "event": "tagsPremium"]) }
     }
 }
-on recommended(index) { folders.addRecommended(index) }
+on recommended(index) {
+    if adding == nil {
+        adding = data.suggested
+        folders.addRecommended(index)
+        addingLimit = after(5) { adding = nil }
+    }
+}
 on tagsPremium() { folders.tagsPremium() }
 
 component FolderSkeletonRow(titleWidth, last, index) {

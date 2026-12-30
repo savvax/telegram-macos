@@ -17,11 +17,13 @@ import gifts
 import peers
 import app
 import navigate
+import time
 import ui
 import markdown from "telegram:markdown"
 import "telegram:giftcard"
 import "./stars.shared.loom"
 import amounts from "telegram:amounts"
+import "telegram:refusals"
 
 state width = 400
 state selfGift = false
@@ -37,6 +39,7 @@ state pendingAuction = ""
 state auction = nil
 state activeGift = ""
 state checking = ""
+state unanswered = 0
 state closing = false
 
 let introPeerMarker = "{gifting-peer}"
@@ -116,7 +119,7 @@ on gift(id) {
         } else if gift(id) != nil {
             checking = id
             try {
-                let status = await gifts.checkLock(id)
+                let status = await race(gifts.checkLock(id), time.sleep(saveReplyTimeout))
                 emit("lockChecked", id, status)
             } catch err {
                 checking = ""
@@ -144,7 +147,9 @@ on lockChecked(id, status) {
     if checking == id { checking = "" }
     let g = gift(id)
     if g != nil && activeGift == id && !closing {
-        if status == "failed" {
+        if status == true {
+            ui.info(refusal("timeout"))
+        } else if status == "failed" {
             ui.info(l10n("UnknownError"))
         } else if status == "locked" {
             navigate.giftItem("locked", id)
@@ -157,8 +162,11 @@ on lockChecked(id, status) {
             } else if g.auction && !g.resale {
                 checking = id
                 try {
-                    auction = await gifts.bidStatus(g.giftId)
-                    if auction == nil {
+                    let bid = await race(gifts.bidStatus(g.giftId), time.sleep(saveReplyTimeout))
+                    auction = bid == true ? nil : bid
+                    if bid == true {
+                        ui.info(refusal("timeout"))
+                    } else if auction == nil {
                         ui.toast(l10n("Auction.Error.NotExists"))
                     } else if changingRecipient(auction, catalog.peerId) {
                         let recipient = await peers.snapshot(auction.bidPeerId)
@@ -207,13 +215,19 @@ on auctionContinue(id) {
     if id == activeGift && checking == "" && !closing && auction != nil {
         if selfGift && auction.hasVariants {
             checking = id
-            try {
-                let prepared = await gifts.prepareUpgrade(auction.giftId)
-                if prepared { navigate.giftItem("preparedAuction", id) } else { ui.info(l10n("UnknownError")) }
-            } catch err {
-                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            let own = unanswered
+            let limit = after(saveReplyTimeout / 1000) {
+                unanswered = unanswered + 1
+                checking = ""
+                ui.info(refusal("timeout"))
             }
-            checking = ""
+            var prepared = nil
+            try { prepared = await gifts.prepareUpgrade(auction.giftId) } catch err { prepared = err }
+            limit.cancel()
+            if own == unanswered {
+                checking = ""
+                if prepared == true { navigate.giftItem("preparedAuction", id) } else if prepared != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
         } else {
             navigate.giftItem("preview", id)
         }
