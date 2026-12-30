@@ -62,6 +62,8 @@ func amountLabel(withUnit) = isTon()
     ? (withUnit ? amounts.ton(nanotons, 2) + " " + currency : amounts.plain(amounts.ton(nanotons, 2)))
     : starsLabel(stars, starsNanos, withUnit)
 func minStars() = configuredMinStars ?? 5
+func firstStars() = mode == "new" ? minStars() : 0
+func isFree() = mode != "new" && amount() == 0 && amountText != ""
 func maxStars() = configuredMaxStars ?? 10000
 func minTon() = max(1, floor((configuredMinNanotons ?? 1000000000) / 1000000000))
 func maxTon() = max(minTon(), floor((configuredMaxNanotons ?? 10000000000000) / 1000000000))
@@ -76,7 +78,7 @@ func offerTitle() = mode == "new"
 
 on appear() {
     currency = opening.currency ?? "XTR"
-    stars = isTon() ? minStars() : (opening.amount ?? minStars())
+    stars = isTon() ? minStars() : (opening.amount ?? firstStars())
     starsNanos = isTon() ? 0 : (opening.nanos ?? 0)
     nanotons = isTon() ? (opening.amount ?? minTon() * 1000000000) : minTon() * 1000000000
     emit("refresh")
@@ -85,7 +87,7 @@ on appear() {
 on change(name) {
     if !changedPrice {
         if name == "configuredMinStars" && (opening?.currency == "TON" || opening?.amount == nil) {
-            stars = minStars()
+            stars = firstStars()
             emit("refresh")
         }
         if name == "configuredMinNanotons" && (opening?.currency != "TON" || opening?.amount == nil) {
@@ -157,7 +159,7 @@ on discarded() { ui.done() }
 on primary() {
     if fractional {
         ui.shake("price")
-    } else if changedPrice && amount() < minimum() {
+    } else if changedPrice && amount() < minimum() && !isFree() {
         if isTon() {
             nanotons = minimum()
         } else {
