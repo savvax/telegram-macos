@@ -35,3 +35,25 @@ test "only matching task detail replies update the error and transport polling" 
     expect(state("error") == "Stopped.")
     expect(!state("pollArmed"))
 }
+
+test "a running task is read again after Dictator was not running" {
+    set(reply: ["revision": 0, "detail": nil, "error": ["kind": "unavailable"]])
+    handle("change", args: ["reply"])
+    expect(element("task-error").exists)
+    expect(pollArmed && revision == 0)
+    set(poll: 1)
+    handle("change", args: ["poll"])
+    expect(!pollArmed && revision == 1)
+    set(reply: ["revision": 1, "detail": [...detail, "task": [...detail.task, "status": "finished"]], "error": nil])
+    handle("change", args: ["reply"])
+    expect(!element("task-error").exists)
+    expect(!pollArmed)
+}
+
+test "a finished task is not read again after Dictator was not running" {
+    scenario("finished")
+    set(reply: ["revision": 0, "detail": nil, "error": ["kind": "unavailable"]])
+    handle("change", args: ["reply"])
+    expect(element("task-error").exists)
+    expect(!pollArmed)
+}

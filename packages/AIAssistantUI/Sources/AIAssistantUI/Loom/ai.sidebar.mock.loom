@@ -232,3 +232,15 @@ scenario "many" {
         "tasks": [],
     ]])
 }
+
+scenario "firstConfirmed" {
+    library("ui.confirm", ["sequence": [["value": true, "delayMs": 200], ["value": false, "delayMs": 100]]])
+}
+
+scenario "secondConfirmed" {
+    library("ui.confirm", ["sequence": [["value": false, "delayMs": 200], ["value": true, "delayMs": 100]]])
+}
+
+scenario "bothConfirmed" {
+    library("ui.confirm", ["value": true, "delayMs": 100])
+}

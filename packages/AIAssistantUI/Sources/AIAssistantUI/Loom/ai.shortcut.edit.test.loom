@@ -144,3 +144,34 @@ test "a description typed while the AI writes stays for the next request" {
     handle("written", args: ["", ["title": "Weather", "icon": "🌦", "script": "ask: Weather"]])
     expect(script == "ask: Weather" && describe == "Add the weather and the news")
 }
+
+test "a name or steps over the limit shake instead of saving" {
+    set(name: padEnd("", 41, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["title"], count: 1)
+    set(name: padEnd("", 40, "a"), script: padEnd("", 6001, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["script"], count: 1)
+    expectCall("ai.saveShortcut", count: 0)
+    set(script: padEnd("", 6000, "a"))
+    handle("primary")
+    expectCall("ai.saveShortcut", count: 1)
+}
+
+test "a description over the limit shakes instead of being sent" {
+    set(describe: padEnd("", 401, "a"))
+    tap("generate")
+    expect(!element("generate").disabled)
+    expectCall("ui.shake", args: ["describe"], count: 1)
+    expectCall("ai.writeShortcut", count: 0)
+    set(describe: padEnd("", 400, "a"))
+    tap("generate")
+    expectCall("ai.writeShortcut", count: 1)
+}
+
+test "a description of only spaces is not sent" {
+    type("describe", "   ")
+    expect(element("generate").disabled)
+    handle("submit", args: ["describe"])
+    expectCall("ai.writeShortcut", count: 0)
+}

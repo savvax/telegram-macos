@@ -33,7 +33,7 @@ state data = [
     "groups": [],
     "loadError": "",
 ] from aiAgentProfile.state()
-state pickedRoutine = ["key": "", "title": "", "isHook": false]
+state pickedRoutine = ["key": "", "title": "", "isHook": false, "paused": false]
 state reportedLoadError = false
 state now = 0 from time.now(60000)
 
@@ -114,7 +114,7 @@ on more(choice) {
 }
 on routineMenu(choice) {
     if choice == "edit" { aiAgentProfile.openRoutine(pickedRoutine.key) }
-    if choice == "toggle" { aiAgentProfile.toggleRoutine("actionFailed", pickedRoutine.key) }
+    if choice == "toggle" && any(data.routines, routine => routine.key == pickedRoutine.key && routine.paused == pickedRoutine.paused) { aiAgentProfile.toggleRoutine("actionFailed", pickedRoutine.key) }
     if choice == "delete" {
         ui.confirm("deleteRoutineConfirmed", pickedRoutine.isHook ? l10n("AIAgent.ProfileController.DeleteHook") : l10n("AIAgent.ProfileController.DeleteRoutine"), l10n("AIAgent.ProfileController.RoutineStops", pickedRoutine.title), l10n("AIAgent.ProfileController.Delete"))
     }
@@ -178,7 +178,7 @@ InfoColumn(bottom: 20, ready: data.ready, blocks: [
             Card {
                 for routine in data.routines key routine.key {
                     RoutineRow(routine: routine).onTap { aiAgentProfile.openRoutine(routine.key) }.onMenu {
-                        pickedRoutine = ["key": routine.key, "title": routineTitle(routine), "isHook": routine.kind == "hook"]
+                        pickedRoutine = ["key": routine.key, "title": routineTitle(routine), "isHook": routine.kind == "hook", "paused": routine.paused]
                         ui.menu("routineMenu", [
                             aiMenuEntry(l10n("AIAgent.ProfileController.Edit"), "edit", "menu_edit"),
                             aiMenuEntry(routine.paused ? l10n("AIAgent.ProfileController.TurnOn") : l10n("AIAgent.ProfileController.TurnOff"), "toggle", routine.paused ? "menu_play" : "menu_pause"),

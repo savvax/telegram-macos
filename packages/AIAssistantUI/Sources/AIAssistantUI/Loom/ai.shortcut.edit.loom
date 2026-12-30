@@ -30,7 +30,7 @@ state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
 
 func scriptProblemText(problem) = problem.line != nil ? l10n("AIShortcut.Line_other", problem.line, problem.message) : problem
-func canWrite() = describe != "" && !generating
+func canWrite() = trim(describe) != "" && !generating
 func shownInChat() = showInChat ?? original.pinned ?? true
 func fields() = [name, icon, iconFileId, script, describe, shownInChat()]
 func hasDraft() = opened != nil && fields() != opened
@@ -47,7 +47,7 @@ on submit(id) {
     if id == "describe" { emit("write") } else { emit("primary") }
 }
 on primary() {
-    if !generating { ai.saveShortcut("saved", original.json, name, icon, iconFileId, script, shownInChat()) }
+    if utf16(name) > 40 { ui.shake("title") } else if utf16(script) > 6000 { ui.shake("script") } else if !generating { ai.saveShortcut("saved", original.json, name, icon, iconFileId, script, shownInChat()) }
 }
 on saved(problem) {
     let message = scriptProblemText(problem)
@@ -55,7 +55,7 @@ on saved(problem) {
 }
 on emoji(text, fileId) { icon = text; pickedIcon = text; iconFileId = fileId }
 on write() {
-    if canWrite() {
+    if utf16(describe) > 400 { ui.shake("describe") } else if canWrite() {
         generating = true
         saveButton = ["enabled": false]
         asked = ["describe": describe, "script": script]

@@ -170,3 +170,19 @@ test "the speed menu falls back to Auto for unknown and missing speeds" {
     set(data: [...data, "speed": nil])
     expect(count(where(speedMenu(), "checked", true)) == 1 && where(speedMenu(), "checked", true)[0].id == "auto")
 }
+
+test "Turn Off in the menu of a routine never turns it on" {
+    scenario("routines")
+    set(data: [...data, "routines": [["key": "a5", "kind": "schedule", "title": "Digest", "everyMinutes": 120, "paused": false]]])
+    menu("routine.a5")
+    handle("routineMenu", args: ["toggle"])
+    expectCall("aiAgentProfile.toggleRoutine", args: ["actionFailed", "a5"], count: 1)
+    menu("routine.a5")
+    set(data: [...data, "routines": [["key": "a5", "kind": "schedule", "title": "Digest", "everyMinutes": 120, "paused": true]]])
+    handle("routineMenu", args: ["toggle"])
+    expectCall("aiAgentProfile.toggleRoutine", count: 1)
+    menu("routine.a5")
+    set(data: [...data, "routines": []])
+    handle("routineMenu", args: ["toggle"])
+    expectCall("aiAgentProfile.toggleRoutine", count: 1)
+}

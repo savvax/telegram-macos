@@ -35,7 +35,7 @@ on change(name) {
             detail = reply.detail
             stepCount = count(filterEq(detail.transcript, "kind", "tool"))
         }
-        pollArmed = currentTask().status == "running" && (reply.detail != nil || reply.error.kind == "transport")
+        pollArmed = currentTask().status == "running" && (reply.detail != nil || contains(["transport", "unavailable"], reply.error.kind))
     }
     if name == "poll" && poll == 1 && pollArmed {
         pollArmed = false

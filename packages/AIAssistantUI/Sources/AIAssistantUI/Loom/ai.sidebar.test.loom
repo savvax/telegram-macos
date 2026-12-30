@@ -185,3 +185,43 @@ test "a hook without a name shows its event once" {
     scenario("mixed")
     expect(element("row:hooks:2").text == state("data").sections.hooks[0].title)
 }
+
+test "a late question about an agent does not take over the question about a chat" {
+    scenario("firstConfirmed")
+    handle("menuPicked", args: [["operation": "agentRemovalInfo", "item": 55, "value": nil]])
+    handle("menuPicked", args: [["operation": "deleteChat", "item": 4, "value": "Unlisted"]])
+    handle("removalInfo", args: [55, ["name": "Second agent", "routineKinds": [], "groups": []]])
+    expectCall("ui.confirm", count: 2)
+    advance(100)
+    expectCall("assistantSidebar.request", args: ["deleteChat", 4], count: 0)
+    advance(100)
+    expectCall("assistantSidebar.request", args: ["deleteChat", 4], count: 1)
+    expectCall("assistantSidebar.request", args: ["deleteAgent", 55], count: 0)
+}
+
+test "a question about a chat does not take over the question about an agent" {
+    scenario("firstConfirmed")
+    handle("removalInfo", args: [55, ["name": "Second agent", "routineKinds": [], "groups": []]])
+    handle("menuPicked", args: [["operation": "deleteChat", "item": 4, "value": "Unlisted"]])
+    advance(200)
+    expectCall("assistantSidebar.request", args: ["deleteAgent", 55], count: 1)
+    expectCall("assistantSidebar.request", args: ["deleteChat", 4], count: 0)
+}
+
+test "a confirmed second question leaves the cancelled first one alone" {
+    scenario("secondConfirmed")
+    handle("menuPicked", args: [["operation": "deleteGroup", "item": 5, "value": "Group"]])
+    handle("menuPicked", args: [["operation": "removeHook", "item": 3, "value": "Explicit"]])
+    advance(200)
+    expectCall("assistantSidebar.request", args: ["removeHook", 3], count: 1)
+    expectCall("assistantSidebar.request", args: ["deleteGroup", 5], count: 0)
+}
+
+test "both answered questions act on their own items" {
+    scenario("bothConfirmed")
+    handle("menuPicked", args: [["operation": "deleteRecents", "item": [4, 1], "value": nil]])
+    handle("menuPicked", args: [["operation": "removeHook", "item": 3, "value": "Explicit"]])
+    advance(100)
+    expectCall("assistantSidebar.request", args: ["deleteRecents", [4, 1]], count: 1)
+    expectCall("assistantSidebar.request", args: ["removeHook", 3], count: 1)
+}
