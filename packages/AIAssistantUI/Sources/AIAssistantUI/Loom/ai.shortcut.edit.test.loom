@@ -175,3 +175,28 @@ test "a description of only spaces is not sent" {
     handle("submit", args: ["describe"])
     expectCall("ai.writeShortcut", count: 0)
 }
+
+test "a name and steps that were over the limit before are kept, not made longer" {
+    set(name: padEnd("", 41, "a"), script: padEnd("", 6001, "a"))
+    handle("appear")
+    handle("emoji", args: ["🦆", 88])
+    handle("primary")
+    expectCall("ui.shake", count: 0)
+    expectCall("ai.saveShortcut", count: 1)
+    type("title", "b")
+    handle("primary")
+    expectCall("ui.shake", args: ["title"], count: 1)
+    set(name: padEnd("", 41, "a"))
+    type("script", "b")
+    handle("primary")
+    expectCall("ui.shake", args: ["script"], count: 1)
+    expectCall("ai.saveShortcut", count: 1)
+}
+
+test "an emoji counts twice toward the limit of a name" {
+    set(name: padEnd("🦆", 40, "a"))
+    expect(count(name) == 40 && utf16(name) == 41)
+    handle("primary")
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("ai.saveShortcut", count: 0)
+}

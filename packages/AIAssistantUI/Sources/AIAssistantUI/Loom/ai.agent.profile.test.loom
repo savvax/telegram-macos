@@ -171,7 +171,7 @@ test "the speed menu falls back to Auto for unknown and missing speeds" {
     expect(count(where(speedMenu(), "checked", true)) == 1 && where(speedMenu(), "checked", true)[0].id == "auto")
 }
 
-test "Turn Off in the menu of a routine never turns it on" {
+test "Turn Off and Turn On in the menu of a routine never do the opposite" {
     scenario("routines")
     set(data: [...data, "routines": [["key": "a5", "kind": "schedule", "title": "Digest", "everyMinutes": 120, "paused": false]]])
     menu("routine.a5")
@@ -182,7 +182,39 @@ test "Turn Off in the menu of a routine never turns it on" {
     handle("routineMenu", args: ["toggle"])
     expectCall("aiAgentProfile.toggleRoutine", count: 1)
     menu("routine.a5")
+    handle("routineMenu", args: ["toggle"])
+    expectCall("aiAgentProfile.toggleRoutine", args: ["actionFailed", "a5"], count: 2)
+    menu("routine.a5")
     set(data: [...data, "routines": []])
     handle("routineMenu", args: ["toggle"])
-    expectCall("aiAgentProfile.toggleRoutine", count: 1)
+    expectCall("aiAgentProfile.toggleRoutine", count: 2)
+}
+
+test "Show and Hide in the More menu do nothing when the chat list already changed" {
+    scenario("routines")
+    set(data: [...data, "chatList": false])
+    tap("action.ellipsis")
+    expectCall("ui.menu", args: ["more", [
+        ["title": "Agent Access", "id": "access", "icon": "menu_lock"],
+        ["title": "Show in Chat List", "id": "chatListShow", "icon": "menu_folder"],
+        ["separator": true],
+        ["title": "Delete Agent", "id": "delete", "icon": "menu_delete", "destructive": true],
+    ]], count: 1)
+    handle("more", args: ["chatListShow"])
+    expectCall("aiAgentProfile.toggleChatList", count: 1)
+    set(data: [...data, "chatList": true])
+    handle("more", args: ["chatListShow"])
+    expectCall("aiAgentProfile.toggleChatList", count: 1)
+    tap("action.ellipsis")
+    expectCall("ui.menu", args: ["more", [
+        ["title": "Agent Access", "id": "access", "icon": "menu_lock"],
+        ["title": "Hide from Chat List", "id": "chatListHide", "icon": "menu_folder"],
+        ["separator": true],
+        ["title": "Delete Agent", "id": "delete", "icon": "menu_delete", "destructive": true],
+    ]], count: 1)
+    handle("more", args: ["chatListHide"])
+    expectCall("aiAgentProfile.toggleChatList", count: 2)
+    set(data: [...data, "chatList": false])
+    handle("more", args: ["chatListHide"])
+    expectCall("aiAgentProfile.toggleChatList", count: 2)
 }

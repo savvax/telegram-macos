@@ -47,7 +47,7 @@ on submit(id) {
     if id == "describe" { emit("write") } else { emit("primary") }
 }
 on primary() {
-    if utf16(name) > 40 { ui.shake("title") } else if utf16(script) > 6000 { ui.shake("script") } else if !generating { ai.saveShortcut("saved", original.json, name, icon, iconFileId, script, shownInChat()) }
+    if utf16(name) > 40 && name != opened[0] { ui.shake("title") } else if utf16(script) > 6000 && script != opened[3] { ui.shake("script") } else if !generating { ai.saveShortcut("saved", original.json, name, icon, iconFileId, script, shownInChat()) }
 }
 on saved(problem) {
     let message = scriptProblemText(problem)

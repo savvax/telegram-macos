@@ -109,7 +109,7 @@ on speedPicked(value) {
 }
 on more(choice) {
     if choice == "access" { aiAgentProfile.openAccess() }
-    if choice == "chatList" { aiAgentProfile.toggleChatList() }
+    if choice == (data.chatList ? "chatListHide" : "chatListShow") { aiAgentProfile.toggleChatList() }
     if choice == "delete" { emit("confirmDeleteAgent") }
 }
 on routineMenu(choice) {
@@ -157,7 +157,7 @@ InfoColumn(bottom: 20, ready: data.ready, blocks: [
             ProfileAction(title: l10n("AIAgent.ProfileController.More"), symbol: "ellipsis").tapOnPress().onTap {
                 ui.menu("more", [
                     aiMenuEntry(l10n("AIAgent.ProfileController.AgentAccess"), "access", "menu_lock"),
-                    aiMenuEntry(data.chatList ? l10n("AIAgent.ProfileController.HideFromChatList") : l10n("AIAgent.ProfileController.ShowInChatList"), "chatList", "menu_folder"),
+                    aiMenuEntry(data.chatList ? l10n("AIAgent.ProfileController.HideFromChatList") : l10n("AIAgent.ProfileController.ShowInChatList"), data.chatList ? "chatListHide" : "chatListShow", "menu_folder"),
                     aiMenuSep(),
                     aiMenuDanger(l10n("AIAgent.ProfileController.DeleteAgent"), "delete", "menu_delete"),
                 ])
