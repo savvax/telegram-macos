@@ -1,4 +1,4 @@
-{"width": 540, "height": 540, "state": {"gradients": [
+{"width": 540, "height": 540, "libraries": {"app.rowContent": {"value": "frames:k1:loop:rate=30:tint"}}, "state": {"gradients": [
     {"id": "g1", "colors": [16742493, 13917766]},
     {"id": "solid", "colors": [5941482]},
     {"id": "reversed", "colors": [13917766, 16742493]},

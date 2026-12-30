@@ -24,7 +24,7 @@ package = Package(
 let macOnlyTests = ["AvatarBackgroundTests.swift", "AvatarVideoExportTests.swift"]
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("InputDataUI", "../InputDataUI"),
     ("TelegramUtils", "../TelegramUtils"),

@@ -225,3 +225,25 @@ test "the preview draws letters and stickers in the size of the finished photo" 
     handle("setZoom", args: [1])
     expect(abs(monogramSize() * foregroundScale(nil) / previewSide() - still().textSize / 640) < 0.0001 && abs(0.8 * foregroundScale(["key": "sticker"]) - still().scale) < 0.0001)
 }
+
+test "The chosen sticker is drawn from the shared frames and shimmers until they load or fail" {
+    set(defaultSticker: ["key": "own", "width": 512, "height": 256])
+    expect(foregroundSource(currentFile()) == "frames:k1:loop:rate=30:tint")
+    expect(element("preview.sticker.own").frame.width == 120 && element("preview.sticker.own").frame.height == 60)
+    expect(element("frames:k1:loop:rate=30:tint.shimmer").frame.width == 120 && element("frames:k1:loop:rate=30:tint.shimmer").frame.height == 60)
+    handle("stickerReady", args: ["frames:k1:loop:rate=30:tint", "progress"])
+    expect(element("frames:k1:loop:rate=30:tint.shimmer").exists)
+    handle("stickerReady", args: ["frames:k1:loop:rate=30:tint", "failed"])
+    expect(!element("frames:k1:loop:rate=30:tint.shimmer").exists && element("preview.sticker.own").exists)
+}
+
+test "The premium card draws the sticker and its effect from the shared frames" {
+    handle("picker", args: [["event": "premium", "file": "p", "preview": ["dark": false, "sticker": "frames:p1:loop:rate=30", "effect": "frames:p2:loop:rate=30", "stickerDimensions": ["width": 512, "height": 512], "effectDimensions": ["width": 512, "height": 512]]]])
+    advance(250)
+    expect(element("premiumSticker").frame.width == 200 && element("premiumSticker").frame.height == 200)
+    expect(element("premiumEffect").frame.width == 300 && element("premiumEffect").frame.height == 300)
+    expect(element("premiumEffect").frame.x == element("premiumSticker").frame.x - 15)
+    expect(element("frames:p1:loop:rate=30.shimmer").exists && !element("frames:p2:loop:rate=30.shimmer").exists)
+    handle("stickerReady", args: ["frames:p1:loop:rate=30", "load"])
+    expect(!element("frames:p1:loop:rate=30.shimmer").exists && element("premiumEffect").exists)
+}

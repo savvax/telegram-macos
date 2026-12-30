@@ -10092,9 +10092,9 @@
     },
     "AvatarPreviewSticker": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "The sticker or emoji shown as the avatar foreground, fitted to its size; still draws one decoded frame for the export.",
-      "parameters": ["source", "width", "height", "still = false"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "summary": "The sticker or emoji shown as the avatar foreground, fitted to its size, with a shimmer until its frames load; still draws one decoded frame for the export.",
+      "parameters": ["source", "width", "height", "still = false", "loaded = true"],
+      "events": {"stickerReady": [2]}, "ids": [], "roles": [], "sizes": {},
       "sample": "source: \"lottie:star_currency_new:still\", width: 120, height: 120"
     },
     "AvatarZoom": {

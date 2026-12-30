@@ -12,6 +12,7 @@ import stickers
 import navigate
 import ui
 import motion
+import app
 import colors from "telegram:colors"
 
 state modalSize = [540, 540]
@@ -36,6 +37,7 @@ state ox = 0.0
 state oy = 0.0
 state premium = nil
 state premiumCard = nil
+state stickerLoaded = [:]
 state hovered = ""
 state resolved = false
 state dragFrom = nil
@@ -69,6 +71,7 @@ func content() = option(item) == "b" ? "b" : item
 func swatchFor(id) = first(filter(gradientSwatches(), g => g.id == id))
 func patternFor(id) = startsWith(id, "p") ? ["key": substring(id, 0, count(id) - 2), "dark": endsWith(id, "-n")] : nil
 func currentFile() = item == "e" ? (emojiFile ?? defaultEmoji) : (item == "s" ? (stickerFile ?? defaultSticker) : nil)
+func foregroundSource(file) = app.rowContent(file.key, 0, 1) ?? file.key
 func currentText() = item == "m" && (seeded || monogram != "") ? monogram : nil
 func limit() = 2 + (1 - zoom)
 func clamp(v) = min(limit(), max(0 - limit(), v))
@@ -114,7 +117,7 @@ func fitted(size, width, height) {
 }
 
 func stickerSize(card) {
-    let side = min(200, min(min(card.width, cardWidth()) / 2.2, max(1, (cardHeight() - 180) / 1.5)))
+    let side = min(200, min(cardWidth() / 2.2, max(1, (cardHeight() - 180) / 1.5)))
     return card.stickerDimensions == nil ? ["width": side, "height": side] : fitted(card.stickerDimensions, side, side)
 }
 
@@ -184,6 +187,10 @@ on picker(event) {
         ox = 0.0
         oy = 0.0
     }
+}
+
+on stickerReady(source, event) {
+    if frameSourceSettled(event) { stickerLoaded[source] = true }
 }
 
 on setZoom(value) {
@@ -280,7 +287,8 @@ component PreviewForeground() {
             } else {
                 let size = foregroundFit(foreground.file, previewSide())
                 let offset = foregroundOffset(foreground.file, previewSide())
-                AvatarPreviewSticker(source: "avatarConstructor:" + foreground.file.key, width: size.width, height: size.height)
+                let source = foregroundSource(foreground.file)
+                AvatarPreviewSticker(source: source, width: size.width, height: size.height, loaded: stickerLoaded[source] == true)
                     .offset(x: offset.x, y: offset.y).scale(foregroundScale(foreground.file))
                     .keyframes(opacity: [0, 1], scale: previewPop(), duration: 0.2, opacityCurve: "easeOut")
                     .transition(previewExit()).id(foreground.id)
@@ -447,9 +455,9 @@ component PremiumPreview(card) {
             .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { emit("premiumEvent", "close") }
         VStack(spacing: 0) {
             ZStack {
-                Media(card.sticker).frame(width: sticker.width, height: sticker.height).id("premiumSticker")
+                AvatarPreviewSticker(source: card.sticker, width: sticker.width, height: sticker.height, loaded: stickerLoaded[card.sticker] == true).id("premiumSticker")
                 if effect.height > 0 {
-                    Media(card.effect).frame(width: effect.width, height: effect.height)
+                    AvatarPreviewSticker(source: card.effect, width: effect.width, height: effect.height)
                         .offset(x: (effect.width - sticker.width) / 2 - 15, y: -1).id("premiumEffect")
                 }
             }.frame(height: max(effect.height, sticker.height)).pixelCenter()

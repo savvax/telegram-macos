@@ -82,6 +82,18 @@ final class EmojiFramesTests: XCTestCase {
         XCTAssertEqual(source.cancelled, 5)
     }
 
+    func testPremiumEffectIsItsOwnSource() throws {
+        let source = StubSource(), plain = makeFile(id: 907)
+        XCTAssertNil(EmojiFrames.registerEffect(of: plain, engine: nil, source: source))
+        let effect = TelegramMediaFile.VideoThumbnail(dimensions: PixelDimensions(width: 768, height: 768), resource: CloudDocumentSizeMediaResource(datacenterId: 1, documentId: 907, accessHash: 1, sizeSpec: "f", fileReference: nil))
+        let premium = TelegramMediaFile(fileId: plain.fileId, partialReference: nil, resource: plain.resource, previewRepresentations: [], videoThumbnails: [effect],
+                                        immediateThumbnailData: nil, mimeType: plain.mimeType, size: 1, attributes: plain.attributes, alternativeRepresentations: [])
+        let token = try XCTUnwrap(EmojiFrames.registerEffect(of: premium, engine: nil, source: source))
+        XCTAssertEqual(source.descriptors, [FrameSourceDescriptor(contentId: "sticker-effect/907")])
+        token.cancel()
+        XCTAssertEqual(source.active, 0)
+    }
+
     func testPlayModeTable() {
         let table: [(EmojiFramePlayback, Bool, String)] = [
             (.loop, false, "loop"), (.loop, true, "still"), (.loopRange(2 ... 10), false, "loop:from=2:to=10"),

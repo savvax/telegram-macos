@@ -29,12 +29,16 @@ component AvatarPreviewDisc() {
 component AvatarPreviewMonogram(text, size = 80, still = false) {
     Text(text).font(size: size, weight: .bold, design: .rounded).color("#ffffff").lineLimit(1).smoothFonts(still).accessibility(role: "staticText")
 }
-component AvatarPreviewSticker(source, width, height, still = false) {
+component AvatarPreviewSticker(source, width, height, still = false, loaded = true) {
     ZStack {
         if still {
             Image(source).contentMode("stretch").frame(width: width, height: height).accessibility(role: "none")
         } else {
-            Media(source).frame(width: width, height: height).accessibility(role: "none")
+            if !loaded && startsWith(source ?? "", "frames:") {
+                ShimmerBlock(radius: 10).frame(width: width, height: height).hitThrough().accessibility(role: "none").id(source + ".shimmer")
+            }
+            Media(source).color(.accent).frame(width: width, height: height).accessibility(role: "none").id((source ?? "") + ".artwork")
+                .onChange { emit("stickerReady", source, newValue.event) }
         }
     }.frame(width: width, height: height)
 }

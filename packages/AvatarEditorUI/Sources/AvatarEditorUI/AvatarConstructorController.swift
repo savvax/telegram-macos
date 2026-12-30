@@ -1,15 +1,16 @@
 import PlatformServices
 import FeatureNavigation
 import Foundation
-import InlineStickerLayer
 import InputDataUI
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
+import TelegramUtils
 import ThemeSettings
 
 public func presentAvatarConstructor(context: any AccountContextProtocol, for window: PlatformWindow? = nil, photo: @escaping (Signal<LoomPixelImage, NoError>) -> Void, video: @escaping (Signal<VideoAvatarState, NoError>) -> Void) {
@@ -17,20 +18,19 @@ public func presentAvatarConstructor(context: any AccountContextProtocol, for wi
 }
 
 private final class AvatarConstructorSession: LoomScreenLibrary {
-    private static let premiumPreviewWidth: CGFloat = 540
     private let context: any AccountContextProtocol
     private let photo: (Signal<LoomPixelImage, NoError>) -> Void
     private let video: (Signal<VideoAvatarState, NoError>) -> Void
     private var pickers: [String: LoomScreenHost] = [:]
     private var pickerChanged: [String: (Value) -> Void] = [:]
     let images: AvatarPatternLoomImages
-    private let premiumPreview: StickerPremiumPreview
+    private let frames = LoomMediaCache<String, EmojiFrameRegistration>(capacity: 4)
+    private var premiumEffect: FrameSourceRegistration?
     private let wallpapersDisposable = MetaDisposable()
     private weak var screen: LoomScreenController?
 
     init(context: any AccountContextProtocol, photo: @escaping (Signal<LoomPixelImage, NoError>) -> Void, video: @escaping (Signal<VideoAvatarState, NoError>) -> Void) {
         (self.context, self.photo, self.video) = (context, photo, video)
-        self.premiumPreview = StickerPremiumPreview(account: context.account)
         self.images = AvatarPatternLoomImages(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
     }
 
@@ -39,11 +39,13 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.libraries = LoomTelegramLibraries.requests { command, args, call in
+        let libraries = LoomTelegramLibraries.requests { command, args, call in
             if command == "set", case let .record(still)? = args.first { self.set(still) }
             call.reply(.null)
         }
-        (screen.media, screen.layers, screen.images) = (media, layers, images)
+        libraries.declare(LoomTelegramLibraries.app)
+        LoomListCommand.content(libraries) { [weak self] key, _, _ in self?.source(key) ?? .null }
+        (screen.libraries, screen.media, screen.images) = (libraries, media, images)
     }
 
     func attach(_ screen: LoomScreenController) {
@@ -80,27 +82,29 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
         }
     }
 
-    var layers: LoomHostedLayerFactory {
-        { [weak self] element in
-            guard let self else { return nil }
-            let name = element.style.image.dropFirst("avatarConstructor:".count)
-            return self.screen?.stickerFiles.file(String(name)).map(self.premiumPreview.stickerLayer) ?? self.premiumPreview.hostedLayer(for: element)
-        }
+    private func source(_ key: String) -> Value {
+        guard let frame = frames.item(key) ?? screen?.stickerFiles.file(key).flatMap({ EmojiFrames.register(file: $0, context: context) }) else { return .null }
+        return .string(frames.store(frame, for: key).source(.loop) + ":rate=30" + (frame.tintable ? ":tint" : ""))
     }
 
     private func send(_ kind: String, event: String, file: TelegramMediaFile) {
         guard let screen else { return }
-        let size = file.dimensions?.size
+        let key = screen.stickerFiles.register(file), size = file.dimensions?.size
         var fields: [String: Value] = [
             "event": .string(event),
             "file": [
-                "key": .string(screen.stickerFiles.register(file)),
+                "key": .string(key),
                 "width": size.map { .double(Double($0.width)) } ?? .null,
                 "height": size.map { .double(Double($0.height)) } ?? .null,
             ],
         ]
         if event == "premium" {
-            fields["preview"] = premiumPreview.rawRecord(file: file, width: Self.premiumPreviewWidth, dark: theme.colors.isDark)
+            let dimensions = { (size: CGSize?) -> Value in size.map { ["width": .double(Double($0.width)), "height": .double(Double($0.height))] } ?? .null }
+            premiumEffect = EmojiFrames.registerEffect(of: file, engine: context.engine)
+            fields["preview"] = [
+                "sticker": source(key), "effect": premiumEffect.map { .string("frames:\($0.key):loop:rate=30") } ?? .null, "dark": .bool(theme.colors.isDark),
+                "stickerDimensions": dimensions(size), "effectDimensions": dimensions(file.premiumEffect?.dimensions.size),
+            ]
         }
         pickerChanged[kind]?(.record(fields))
     }
